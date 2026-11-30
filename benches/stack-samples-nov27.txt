@@ -593,3 +593,11 @@ user 22.1% kernel 77.9% of 10.12 s of CPU
   0.42% <unquic::wire::Record>::validate
   0.37% <unquic::worker::sender::Lane>::submitted
   0.37% <unquic::worker::Worker>::submitted_batch
+
+## A plain UDP sender on the real path with no daemon, November 30: eight flows of 1452-byte datagrams for 10 s,
+## the sending process CPU time (benches udp_load). For comparison the daemon sendmsg time in the samples above is
+## 76% and 43% of a core (left, right) at 2 Gbit/s of trains and 40% and 26% at 1 Gbit/s of single frames.
+left to right, 44-segment sends, 2 Gbit/s: sender CPU 5.04 s in 10.00 s, receiver CPU 0.92 s
+right to left, 44-segment sends, 2 Gbit/s: sender CPU 2.85 s in 10.00 s, receiver CPU 1.58 s
+left to right, single datagrams, 1 Gbit/s: sender CPU 5.84 s in 10.00 s, receiver CPU 1.02 s
+right to left, single datagrams, 1 Gbit/s: sender CPU 3.34 s in 10.00 s, receiver CPU 2.63 s
