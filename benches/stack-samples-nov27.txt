@@ -459,3 +459,14 @@ user 28.9% kernel 71.1% of 6.76 s of CPU
   0.56% <unquic::worker::TxBatch>::prepare
   0.45% syscall
   0.45% <unquic::worker::Worker>::sender_message
+
+## Three more samples of each of those loads, the same day: user and kernel shares
+single frames, two workers, 0.5 Gbit/s each way: user 34.5% kernel 65.5% of 5.64 s of CPU
+single frames, two workers, 0.5 Gbit/s each way: user 32.9% kernel 67.1% of 5.51 s of CPU
+single frames, two workers, 0.5 Gbit/s each way: user 31.9% kernel 68.1% of 5.61 s of CPU
+single frames, four workers, 1 Gbit/s each way: user 39.0% kernel 61.0% of 8.79 s of CPU
+single frames, four workers, 1 Gbit/s each way: user 37.5% kernel 62.5% of 8.71 s of CPU
+single frames, four workers, 1 Gbit/s each way: user 39.3% kernel 60.7% of 8.89 s of CPU
+44-segment trains, four workers, 2 Gbit/s each way: user 29.2% kernel 70.8% of 6.23 s of CPU
+44-segment trains, four workers, 2 Gbit/s each way: user 26.3% kernel 73.7% of 6.30 s of CPU
+44-segment trains, four workers, 2 Gbit/s each way: user 35.3% kernel 64.7% of 6.21 s of CPU

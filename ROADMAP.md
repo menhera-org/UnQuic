@@ -137,10 +137,11 @@ the kernel's TAP read, UDP send, UDP receive and TAP write. Those calls
 already carry as many frames each as the kernel allows: GSO on the
 sockets, segmentation offload on the TAP in both directions, ring reads,
 and turns held until there is a batch. The final build was sampled again
-on November 30 ([rows](benches/stack-samples-nov27.txt)): the kernel has
-69% of a daemon's CPU time on single frames with two workers, 57% with
-four workers at 1 Gbit/s each way, and 71% on trains. With four workers
-the daemon's own share has risen to 43%, because the busy hold removed
+on November 30, four times at each load
+([rows](benches/stack-samples-nov27.txt)): the kernel has 66–69% of a
+daemon's CPU time on single frames with two workers, 57–63% with four
+workers at 1 Gbit/s each way, and 65–74% on trains. With four workers
+the daemon's own share has risen to 37–43%, because the busy hold removed
 kernel calls and left its own work. That work is spread thin: the
 worker loop itself 7%, copying frames 5%, flow keys 4%, the checksum of
 coalesced writes 3%, and nothing else above 2.5%. The 2% under `memcmp`
