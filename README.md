@@ -1626,7 +1626,7 @@ quiet session delivers every frame again. Sixteen sessions on one peer start
 under a sufficient `memory_limit` with every TAP present; under 64 MiB startup
 fails with OutOfMemory before creating any.
 
-Three things are open because they need hardware or networks that were not
+What is left open needs hardware or networks that were not
 at hand. The `system` resolver mode was checked on the two real hosts on
 November 27 and resolved its peer within a second. The `ra`, `dhcpv6` and
 `ipv6` modes resolved nothing on that link, and a capture shows why. The
@@ -1635,16 +1635,19 @@ both were answered, but the advertisements there carry no resolver option,
 and the DHCPv6 replies, which do name a DNS server, went to the host's own
 DHCPv6 client: systemd-networkd holds UDP port 546 on that interface. On a
 host whose network manager already runs DHCPv6 on the link, use `system`.
-The two discovery modes still need a link that advertises a resolver in
-its router advertisements, or one with no other DHCPv6 client, to be seen
-working outside tests. Offload frames and
+The discovery modes themselves are covered by a kernel test with its own
+router, DHCPv6 server and DNS server on a veth pair: with `ra`, `dhcpv6`
+and `ipv6`, fed by either source, the daemon finds the DNS server and asks
+it for its peer's address. On a real link they still need one that
+advertises a resolver in its router advertisements, or one with no other
+DHCPv6 client. Offload frames and
 partial checksums ran across those hosts' real cards through macvlan in
 every real-path entry of BENCH.md, and in the trains sessions of November
 27 no receiver counted an invalid frame; that is the qualification there
 is, and other cards are untested. Performance acceptance needs a host pair that
 carries the gate's rates and a box with four slow cores, and has only the
 real-path entries and the stand-in. Linux 5.0 is qualified in an emulated
-machine whose only cards are two virtio cards joined back to back: all 133
+machine whose only cards are two virtio cards joined back to back: all 134
 kernel tests pass there.
 
 ## License

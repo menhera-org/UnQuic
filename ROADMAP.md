@@ -121,8 +121,24 @@ The daemon's remaining features, all with tests:
   The Linux 5.0 guest of `tests/qemu-kernel.sh` now has two virtio cards
   joined back to back, and a kernel test brings them up and watches
   `rx_queue_packets` of one grow with what the other sends.
+- The resolver discovery modes are tested end to end (November 30). A
+  kernel test puts a router, a DHCPv6 server and a DNS server of its own
+  on one end of a veth pair and the daemon on the other; with `ra`,
+  `dhcpv6` and `ipv6`, fed by either source, the daemon finds the DNS
+  server and asks it for its peer's address. On the real hosts only
+  `system` can work: their advertisements carry no resolver option and
+  the host's own DHCPv6 client takes the replies (README.md). A lookup
+  that finds no address is now logged once.
 
-What is left is mostly the kernel's
+What is left is mostly the kernel's, and under this design that is the
+floor. The daemon is a user-space process between a TAP and UDP sockets,
+with no eBPF and no kernel bypass, so every frame costs one pass through
+the kernel's TAP read, UDP send, UDP receive and TAP write. Those calls
+already carry as many frames each as the kernel allows: GSO on the
+sockets, segmentation offload on the TAP in both directions, ring reads,
+and turns held until there is a batch. The list below is what was tried
+beyond that; the changes that survived the real path are in, and nothing
+measured since moves a daemon by more than the rounds differ
 ([BENCH.md](BENCH.md#where-a-daemons-cpu-time-goes-sampled-november-27)).
 Sampled without `perf` (`examples/stack_sample.rs`), a daemon spends 70–77%
 of its CPU time inside system calls, under trains as under single frames:
@@ -182,7 +198,7 @@ Found by the kernel suites this day:
   one host on November 27 they failed one or two tests a run, a different
   one each time: a reconnect that took more than thirty seconds, a
   handover wait of two seconds. Run one at a time, each suite passed all
-  133 tests with the final build, on Linux 6.8, 7.0 and 5.0.0.
+  133 tests with that build (134 since the resolver discovery test), on Linux 6.8, 7.0 and 5.0.0.
 - The reload test's missing PID file was the harness. A container that is
   still booting empties `/tmp`, where the test keeps its PID file and the
   daemon's log, so a test started in the first seconds found both gone

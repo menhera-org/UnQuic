@@ -764,3 +764,187 @@ fn start_returns_after_taps_exist_and_reports_failure_before_them() {
     assert_eq!(start(&failing).code(), Some(1));
     assert!(!present() && !pid_path.exists());
 }
+
+/// A router, a DHCPv6 server and a DNS server on one end of a veth pair, the
+/// daemon on the other: each discovery mode finds the DNS server and asks it
+/// for the peer's address.
+#[test]
+#[ignore = "requires disposable container with tun, iproute2 and network namespace capabilities"]
+fn discovered_resolvers_are_asked_for_the_peers_address() {
+    use common::*;
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    check_namespace();
+    let net = UdpSocket::bind("[::]:0").unwrap();
+    up(&net, c"lo");
+    ip(&["link", "add", "rs0", "type", "veth", "peer", "name", "rs1"]);
+    up(&net, c"rs0");
+    up(&net, c"rs1");
+    let server: Ipv6Addr = "fd00:53::1".parse().unwrap();
+    ip(&["addr", "add", "fd00:53::1/64", "dev", "rs1", "nodad"]);
+    ip(&["addr", "add", "fd00:53::2/64", "dev", "rs0", "nodad"]);
+    // SAFETY: the name is NUL-terminated; the call only queries this namespace.
+    let index = unsafe { libc::if_nametoindex(c"rs1".as_ptr()) };
+    let option = |fd: i32, level: i32, name: i32, value: &[u8]| {
+        // SAFETY: the value outlives the call and its length is its own.
+        check(unsafe {
+            libc::setsockopt(fd, level, name, value.as_ptr().cast(), value.len() as _)
+        });
+    };
+    let dns = UdpSocket::bind((server, 53)).unwrap();
+    let dhcp = UdpSocket::bind("[::]:547").unwrap();
+    option(
+        dhcp.as_raw_fd(),
+        libc::SOL_SOCKET,
+        libc::SO_BINDTODEVICE,
+        b"rs1\0",
+    );
+    dhcp.join_multicast_v6(&"ff02::1:2".parse().unwrap(), index)
+        .unwrap();
+    for socket in [&dns, &dhcp] {
+        socket
+            .set_read_timeout(Some(Duration::from_millis(20)))
+            .unwrap();
+    }
+    // SAFETY: socket returns one new descriptor, owned from here on.
+    let router = unsafe {
+        OwnedFd::from_raw_fd(check(libc::socket(
+            libc::AF_INET6,
+            libc::SOCK_RAW,
+            libc::IPPROTO_ICMPV6,
+        )))
+    };
+    let hops = 255_i32.to_ne_bytes();
+    option(
+        router.as_raw_fd(),
+        libc::IPPROTO_IPV6,
+        libc::IPV6_MULTICAST_HOPS,
+        &hops,
+    );
+    option(
+        router.as_raw_fd(),
+        libc::IPPROTO_IPV6,
+        libc::IPV6_MULTICAST_IF,
+        &index.to_ne_bytes(),
+    );
+    // A router advertisement with one option: the recursive DNS server.
+    let mut advertisement = vec![134, 0, 0, 0, 64, 0x40, 7, 8, 0, 0, 0, 0, 0, 0, 0, 0];
+    advertisement.extend([25, 3, 0, 0, 0, 0, 14, 16]);
+    advertisement.extend(server.octets());
+    // 1 advertises, 2 answers DHCPv6 information requests.
+    let mode = AtomicU8::new(0);
+    let queries = AtomicUsize::new(0);
+    let stop = AtomicBool::new(false);
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            let mut bytes = [0; 1500];
+            let mut advertised = Instant::now();
+            while !stop.load(Ordering::Relaxed) {
+                if mode.load(Ordering::Relaxed) == 1
+                    && advertised.elapsed() >= Duration::from_millis(200)
+                {
+                    advertised = Instant::now();
+                    // SAFETY: zero initializes the address, then its fields are set.
+                    let mut all: libc::sockaddr_in6 = unsafe { std::mem::zeroed() };
+                    all.sin6_family = libc::AF_INET6 as _;
+                    all.sin6_addr.s6_addr = "ff02::1".parse::<Ipv6Addr>().unwrap().octets();
+                    all.sin6_scope_id = index;
+                    // The link-local source is tentative for a moment; the next one goes.
+                    // SAFETY: the buffer and the address outlive the call.
+                    unsafe {
+                        libc::sendto(
+                            router.as_raw_fd(),
+                            advertisement.as_ptr().cast(),
+                            advertisement.len(),
+                            0,
+                            (&all as *const libc::sockaddr_in6).cast(),
+                            size_of::<libc::sockaddr_in6>() as _,
+                        )
+                    };
+                }
+                if let Ok((length, source)) = dhcp.recv_from(&mut bytes)
+                    && mode.load(Ordering::Relaxed) == 2
+                    && length >= 4
+                    && bytes[0] == 11
+                {
+                    // A reply with the request's transaction, its client
+                    // identifier, a server identifier and the DNS server.
+                    let mut reply = vec![7, bytes[1], bytes[2], bytes[3]];
+                    let mut at = 4;
+                    while at + 4 <= length {
+                        let size = usize::from(u16::from_be_bytes([bytes[at + 2], bytes[at + 3]]));
+                        if bytes[at..at + 2] == [0, 1] && at + 4 + size <= length {
+                            reply.extend(&bytes[at..at + 4 + size]);
+                        }
+                        at += 4 + size;
+                    }
+                    reply.extend([0, 2, 0, 10, 0, 3, 0, 1, 2, 0, 0, 0, 0, 9]);
+                    reply.extend([0, 23, 0, 16]);
+                    reply.extend(server.octets());
+                    let _ = dhcp.send_to(&reply, source);
+                }
+                if let Ok((length, source)) = dns.recv_from(&mut bytes) {
+                    let mut end = 12;
+                    while bytes[end] != 0 {
+                        end += usize::from(bytes[end]) + 1;
+                    }
+                    end += 1;
+                    let ipv6 = bytes[end..end + 2] == [0, 28];
+                    bytes[2..12].copy_from_slice(&[
+                        0x81,
+                        0x80,
+                        0,
+                        1,
+                        0,
+                        u8::from(ipv6),
+                        0,
+                        0,
+                        0,
+                        0,
+                    ]);
+                    let mut size = length.min(end + 4);
+                    if ipv6 {
+                        bytes[size..size + 12]
+                            .copy_from_slice(&[0xc0, 12, 0, 28, 0, 1, 0, 0, 0, 1, 0, 16]);
+                        size += 12;
+                        bytes[size..size + 16].copy_from_slice(&Ipv6Addr::LOCALHOST.octets());
+                        size += 16;
+                        queries.fetch_add(1, Ordering::Relaxed);
+                    }
+                    let _ = dns.send_to(&bytes[..size], source);
+                }
+            }
+        });
+        struct Stop<'a>(&'a AtomicBool);
+        impl Drop for Stop<'_> {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::Relaxed);
+            }
+        }
+        let _stop = Stop(&stop);
+        for (code, name) in [(1, "ra"), (2, "dhcpv6"), (2, "ipv6"), (1, "ipv6")] {
+            queries.store(0, Ordering::Relaxed);
+            mode.store(code, Ordering::Relaxed);
+            let resolver = format!("[peers.resolver]\nmode = '{name}'\ninterface = 'rs0'");
+            let _daemon = Running::start(&config(
+                "uq-res",
+                40710,
+                40711,
+                "peer.example.invalid",
+                &resolver,
+            ));
+            let end = Instant::now() + Duration::from_secs(30);
+            while queries.load(Ordering::Relaxed) == 0 {
+                assert!(
+                    Instant::now() < end,
+                    "mode {name} asked the DNS server nothing"
+                );
+                thread::sleep(Duration::from_millis(20));
+            }
+        }
+    });
+    let removed = Command::new(binary())
+        .args(["remove-tap", "uq-res"])
+        .status()
+        .unwrap();
+    assert!(removed.success());
+}
