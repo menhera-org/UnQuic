@@ -142,7 +142,15 @@ on November 30, four times at each load
 daemon's CPU time on single frames with two workers, 57–63% with four
 workers at 1 Gbit/s each way, and 65–74% on trains. With four workers
 the daemon's own share has risen to 37–43%, because the busy hold removed
-kernel calls and left its own work. That work is spread thin: the
+kernel calls and left its own work. On the real path, sampled the same
+day on both hosts, the kernel's share is larger: 64–74% of a daemon on
+single frames at 1 Gbit/s each way and 78–86% on trains at 2. UDP sends
+alone are 25–35% and 44–57% there, where the relay bed has them at
+8–13%. The hosts reach their cards through a macvlan in bridge mode
+behind a container that routes, and that delivery and forwarding run
+inside the sender's system call, so the send's cost is the topology's and
+not the datagram's. The sends already go out as GSO batches, and the
+daemon's own code is 14–36% there with no item above 6%. That work is spread thin: the
 worker loop itself 7%, copying frames 5%, flow keys 4%, the checksum of
 coalesced writes 3%, and nothing else above 2.5%. The 2% under `memcmp`
 is the header comparison that decides whether two frames may share one
