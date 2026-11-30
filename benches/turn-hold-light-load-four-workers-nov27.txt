@@ -222,3 +222,30 @@ base   r3 p2  1.91+ 1.90 G | CPU   75%   67% | miss 0.00% 0.07% | p50  4391  465
 new    r1 p2  1.95+ 1.95 G | CPU   74%   60% | miss 0.00% 0.00% | p50  4260  4391 us | p99   6029   5505 us
 new    r2 p2  1.96+ 1.96 G | CPU   73%   66% | miss 0.00% 0.01% | p50  4391  4325 us | p99   8520   7471 us
 new    r3 p2  1.96+ 1.96 G | CPU   74%   68% | miss 0.00% 0.00% | p50  4391  4588 us | p99   7340   5439 us
+
+## Flow-key and header comparisons done in line (new) against through memcmp (base), November 30, single frames
+## at 0.25, 0.25, 0.5 and 1 Gbit/s each way, 15 s points, three rounds
+base   r1 p0  0.24+ 0.25 G | CPU   39%   35% | miss 0.00% 0.01% | p50  4981  5112 us | p99   7406  11010 us
+base   r2 p0  0.24+ 0.25 G | CPU   37%   35% | miss 0.01% 0.02% | p50  4981  5046 us | p99  13763  11534 us
+base   r3 p0  0.25+ 0.25 G | CPU   36%   34% | miss 0.00% 0.14% | p50  4981  5046 us | p99   9699  11010 us
+new    r1 p0  0.25+ 0.25 G | CPU   38%   33% | miss 0.00% 0.00% | p50  4981  5177 us | p99  10486   9568 us
+new    r2 p0  0.25+ 0.25 G | CPU   39%   33% | miss 0.01% 0.00% | p50  4981  5112 us | p99  10355   7733 us
+new    r3 p0  0.25+ 0.25 G | CPU   36%   33% | miss 0.00% 0.00% | p50  4915  5177 us | p99   8192   7602 us
+base   r1 p1  0.24+ 0.24 G | CPU   38%   32% | miss 0.00% 0.00% | p50  5046  5112 us | p99   7078   6685 us
+base   r2 p1  0.24+ 0.24 G | CPU   36%   35% | miss 0.00% 0.00% | p50  5046  5046 us | p99   7209   7012 us
+base   r3 p1  0.24+ 0.24 G | CPU   34%   34% | miss 0.01% 0.00% | p50  4981  4981 us | p99   6685   6488 us
+new    r1 p1  0.24+ 0.24 G | CPU   38%   32% | miss 0.00% 0.00% | p50  4915  5177 us | p99   6619   7143 us
+new    r2 p1  0.24+ 0.24 G | CPU   39%   33% | miss 0.00% 0.00% | p50  4981  5243 us | p99   6685   7406 us
+new    r3 p1  0.24+ 0.24 G | CPU   37%   34% | miss 0.00% 0.00% | p50  4981  5112 us | p99   6816   6619 us
+base   r1 p2  0.48+ 0.49 G | CPU   58%   52% | miss 0.32% 0.44% | p50  5177  5308 us | p99  13369   9830 us
+base   r2 p2  0.49+ 0.49 G | CPU   51%   55% | miss 0.17% 0.20% | p50  5243  4981 us | p99   9961   8651 us
+base   r3 p2  0.49+ 0.49 G | CPU   54%   52% | miss 0.32% 0.16% | p50  5177  5177 us | p99  12190   8258 us
+new    r1 p2  0.49+ 0.48 G | CPU   57%   53% | miss 0.30% 0.49% | p50  5112  5308 us | p99  11928   9961 us
+new    r2 p2  0.48+ 0.49 G | CPU   52%   55% | miss 0.29% 0.30% | p50  5112  5112 us | p99  17564  20185 us
+new    r3 p2  0.49+ 0.49 G | CPU   54%   53% | miss 0.04% 0.47% | p50  5177  5177 us | p99  10486   9044 us
+base   r1 p3  0.98+ 0.97 G | CPU   93%   84% | miss 0.01% 0.00% | p50  4981  5439 us | p99   6947   8520 us
+base   r2 p3  0.97+ 0.96 G | CPU   86%   83% | miss 0.24% 0.37% | p50  4981  5046 us | p99  13631   9306 us
+base   r3 p3  0.96+ 0.95 G | CPU   90%   79% | miss 0.32% 0.32% | p50  4981  5046 us | p99  10617   7668 us
+new    r1 p3  0.97+ 0.97 G | CPU   90%   81% | miss 0.26% 0.03% | p50  4981  5243 us | p99   9306   8913 us
+new    r2 p3  0.97+ 0.98 G | CPU   83%   83% | miss 0.00% 0.24% | p50  5046  5112 us | p99   6947  13369 us
+new    r3 p3  0.97+ 0.98 G | CPU   83%   87% | miss 0.00% 0.26% | p50  5046  5177 us | p99   7340   9437 us

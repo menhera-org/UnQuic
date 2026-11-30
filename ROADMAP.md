@@ -146,7 +146,11 @@ worker loop itself 7%, copying frames 5%, flow keys 4%, the checksum of
 coalesced writes 3%, and nothing else above 2.5%. The 2% under `memcmp`
 is the header comparison that decides whether two frames may share one
 TAP write and a flow comparison beside it, a dozen short ranges a frame;
-it is of the same kind and size as the flow-key change. The two of those that
+it is of the same kind and size as the flow-key change. Doing those
+comparisons in line, without the C library's call, was built and measured
+on November 30 and changed nothing (52–57% of a core against 51–58% at
+0.5 Gbit/s each way of single frames, 83–90% against 86–93% at 1), so it
+is not in. The two of those that
 looked cheaper to do another way, the flow-key comparison and the
 checksum loop, were rewritten and measured on November 27 and moved
 nothing. The list below is what else was tried; the changes that
