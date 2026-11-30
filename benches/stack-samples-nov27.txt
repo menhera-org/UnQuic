@@ -367,3 +367,95 @@ user 28.9% kernel 71.1% of 8.44 s of CPU
   0.03% unquic::socket::recv_batch @ src/socket.rs:690
   0.03% <unquic::worker::Worker>::run @ src/tap/read.rs:258 < read < read_tap < run
   0.02% unquic::socket::send_batch::<&mut <unquic::socket::TransmitSocket>::send_batch_checked<<unquic::worker::Worker>::flush_batch::{closure#12}>::{closure#0}> @ src/socket.rs:598
+
+## The final build (lane folding and the busy hold on), sampled November 30 on the relay bed, 7.5 ms round trip:
+### single frames, two workers, 0.5 Gbit/s each way
+user 31.0% kernel 69.0% of 5.11 s of CPU
+== kernel by system call (share of CPU time)
+ 39.02% writev
+ 14.11% io_uring_enter
+ 10.23% sendmsg
+  1.98% sendto
+  1.34% recvmmsg
+  0.87% epoll_pwait2
+  0.75% epoll_pwait
+  0.49% clock_nanosleep
+  0.20% write
+== user outside the executable (vDSO): 0.05%
+== user by outermost function
+  4.59% <unquic::worker::Worker>::run
+  2.43% <unquic::worker::Worker>::flush_rx
+  2.20% __memcpy_fwd
+  1.83% memcmp
+  1.18% unquic::pack::flow_key
+  1.11% unquic::tap::uso::sum
+  1.06% memset
+  0.98% <unquic::reassembly::Lane>::admit
+  0.73% <unquic::worker::frames::Store>::sift_expiry
+  0.64% <unquic::worker::Worker>::read_tap_result
+  0.61% <unquic::worker::Worker>::reserve_pieces
+  0.61% <unquic::worker::Worker>::materialize
+  0.56% unquic::wire::decode_record
+  0.56% <unquic::worker::TxBatch>::prepare
+  0.53% sccp
+### single frames, four workers, 1 Gbit/s each way
+user 42.8% kernel 57.2% of 11.41 s of CPU
+== kernel by system call (share of CPU time)
+ 22.85% writev
+ 19.66% io_uring_enter
+  7.99% sendmsg
+  2.11% recvmmsg
+  1.36% sendto
+  1.22% epoll_pwait
+  0.86% write
+  0.81% epoll_pwait2
+  0.32% clock_nanosleep
+  0.03% syscall 233
+  0.03% read
+== user outside the executable (vDSO): 0.17%
+== user by outermost function
+  6.97% <unquic::worker::Worker>::run
+  4.88% __memcpy_fwd
+  2.33% <unquic::worker::Worker>::flush_rx
+  2.28% unquic::pack::flow_key
+  1.95% memcmp
+  1.70% <unquic::worker::Worker>::read_tap_result
+  1.66% <unquic::worker::Worker>::input_frame
+  1.25% <unquic::reassembly::Lane>::admit
+  1.24% unquic::wire::decode_record
+  1.21% <unquic::worker::Worker>::release
+  1.19% unquic::tap::uso::sum
+  0.91% memset
+  0.89% sccp
+  0.64% <unquic::pack::FlowKey as core::cmp::PartialEq>::eq
+  0.62% <unquic::pack::FlowKey>::of
+### 44-segment trains, four workers, 2 Gbit/s each way
+user 28.9% kernel 71.1% of 6.76 s of CPU
+== kernel by system call (share of CPU time)
+ 23.42% writev
+ 13.05% sendmsg
+ 11.25% recvmmsg
+ 11.00% io_uring_enter
+  5.84% sendto
+  2.23% epoll_pwait
+  2.09% epoll_pwait2
+  1.97% write
+  0.17% syscall 233
+  0.04% clock_nanosleep
+== user outside the executable (vDSO): 0.14%
+== user by outermost function
+  6.62% <unquic::worker::Worker>::run
+  2.74% __memcpy_fwd
+  2.23% <unquic::reassembly::Lane>::admit
+  1.93% sccp
+  1.86% memset
+  1.77% unquic::wire::decode_record
+  0.68% <unquic::wire::Record>::validate
+  0.66% <unquic::worker::Worker>::reserve_pieces
+  0.62% <unquic::worker::Worker>::finish_sender_send
+  0.62% <unquic::ack::sent::History>::checked_ack
+  0.57% <unquic::worker::sender::Lane>::advance_report_with_acks
+  0.56% <unquic::worker::sender::Lane>::submitted
+  0.56% <unquic::worker::TxBatch>::prepare
+  0.45% syscall
+  0.45% <unquic::worker::Worker>::sender_message
