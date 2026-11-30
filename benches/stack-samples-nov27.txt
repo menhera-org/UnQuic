@@ -601,3 +601,17 @@ left to right, 44-segment sends, 2 Gbit/s: sender CPU 5.04 s in 10.00 s, receive
 right to left, 44-segment sends, 2 Gbit/s: sender CPU 2.85 s in 10.00 s, receiver CPU 1.58 s
 left to right, single datagrams, 1 Gbit/s: sender CPU 5.84 s in 10.00 s, receiver CPU 1.02 s
 right to left, single datagrams, 1 Gbit/s: sender CPU 3.34 s in 10.00 s, receiver CPU 2.63 s
+
+## Three more real-path samples of each load, the same day: user and kernel shares and the sendmsg share
+single frames, 1 Gbit/s each way, left daemon: user 27.3% kernel 72.7% of 12.14 s of CPU  36.45% sendmsg 
+single frames, 1 Gbit/s each way, right daemon: user 35.1% kernel 64.9% of 9.86 s of CPU  23.36% sendmsg 
+single frames, 1 Gbit/s each way, left daemon: user 27.1% kernel 72.9% of 11.83 s of CPU  36.30% sendmsg 
+single frames, 1 Gbit/s each way, right daemon: user 33.8% kernel 66.2% of 10.49 s of CPU  24.83% sendmsg 
+single frames, 1 Gbit/s each way, left daemon: user 27.7% kernel 72.3% of 11.98 s of CPU  35.32% sendmsg 
+single frames, 1 Gbit/s each way, right daemon: user 33.7% kernel 66.3% of 10.12 s of CPU  26.65% sendmsg 
+44-segment trains, 2 Gbit/s each way, left daemon: user 15.6% kernel 84.4% of 13.96 s of CPU  55.43% sendmsg 
+44-segment trains, 2 Gbit/s each way, right daemon: user 20.0% kernel 80.0% of 9.25 s of CPU  47.96% sendmsg 
+44-segment trains, 2 Gbit/s each way, left daemon: user 15.7% kernel 84.3% of 13.74 s of CPU  53.98% sendmsg 
+44-segment trains, 2 Gbit/s each way, right daemon: user 19.8% kernel 80.2% of 9.47 s of CPU  47.16% sendmsg 
+44-segment trains, 2 Gbit/s each way, left daemon: user 15.1% kernel 84.9% of 13.60 s of CPU  57.51% sendmsg 
+44-segment trains, 2 Gbit/s each way, right daemon: user 19.4% kernel 80.6% of 9.60 s of CPU  48.57% sendmsg 

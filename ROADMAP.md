@@ -143,9 +143,9 @@ daemon's CPU time on single frames with two workers, 57–63% with four
 workers at 1 Gbit/s each way, and 65–74% on trains. With four workers
 the daemon's own share has risen to 37–43%, because the busy hold removed
 kernel calls and left its own work. On the real path, sampled the same
-day on both hosts, the kernel's share is larger: 64–74% of a daemon on
+day on both hosts four times at each load, the kernel is larger: 64–74% of a daemon on
 single frames at 1 Gbit/s each way and 78–86% on trains at 2. UDP sends
-alone are 25–35% and 44–57% there, where the relay bed has them at
+alone are 23–36% and 44–58% there, where the relay bed has them at
 8–13%. The hosts reach their cards through a macvlan in bridge mode
 behind a container that routes, and most of that cost is the path's: a
 plain UDP sender on the same hosts and route, with no daemon, spends 50%
