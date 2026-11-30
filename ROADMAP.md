@@ -143,7 +143,10 @@ four workers at 1 Gbit/s each way, and 71% on trains. With four workers
 the daemon's own share has risen to 43%, because the busy hold removed
 kernel calls and left its own work. That work is spread thin: the
 worker loop itself 7%, copying frames 5%, flow keys 4%, the checksum of
-coalesced writes 3%, and nothing else above 2.5%. The two of those that
+coalesced writes 3%, and nothing else above 2.5%. The 2% under `memcmp`
+is the header comparison that decides whether two frames may share one
+TAP write and a flow comparison beside it, a dozen short ranges a frame;
+it is of the same kind and size as the flow-key change. The two of those that
 looked cheaper to do another way, the flow-key comparison and the
 checksum loop, were rewritten and measured on November 27 and moved
 nothing. The list below is what else was tried; the changes that
