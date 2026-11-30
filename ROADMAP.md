@@ -181,9 +181,12 @@ to find more ([BENCH.md](BENCH.md#what-is-left-of-a-daemons-cpu-november-27)):
   coalescing leaves a tenth of the frames written alone. Not kept; the
   patch is in `benches/`.
 - Half of all TAP read requests come back empty, 2% of a daemon on single
-  frames. Sizing the batches closer recovers 0.6% at most, a fraction of
-  what two rounds of one build differ by, so it cannot be shown to help
-  and is not built.
+  frames. Sizing the batches closer, half again what the last read
+  brought in place of twice, was built and measured on November 30: the
+  same CPU on single frames (45–49% of a core against 46–50% at
+  0.5 Gbit/s each way, 75–76% against 74–77% at 1) and a little more on
+  trains (67–69% against 64–68% at 2 Gbit/s)
+  ([rows](benches/turn-hold-light-load-four-workers-nov27.txt)). Not kept.
 - The turn hold counts a worker's own reads as input and not the frames
   other workers hand it. Counting those too changes nothing: 42–43% of a
   core against 42% at 0.25 Gbit/s each way of single frames, 89–91%
