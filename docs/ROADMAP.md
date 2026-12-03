@@ -59,12 +59,9 @@ In the order it matters:
 6. Small frames at overload. Eight workers lose 13–25% of 64-byte frames at
    a rate their total CPU could carry, because the TAP's hash fills two
    workers.
-7. DNS discovery through router advertisements and DHCPv6. It is untested
-   against a router that advertises resolvers, and a container can play
-   that router.
-8. The 256 MiB default of `memory_limit`. It admits eight workers for one
+7. The 256 MiB default of `memory_limit`. It admits eight workers for one
    session; sixteen need about 420 MiB.
-9. Runs longer than an hour. Two one-hour runs at 0.5 and 1 Gbit/s each way
+8. Runs longer than an hour. Two one-hour runs at 0.5 and 1 Gbit/s each way
    held steady on December 3.
 
 Items 1 and 3 wait for hardware and stay documented as open.
@@ -87,6 +84,7 @@ the figures.
 | Privileges | The unit runs the daemon as root with three capabilities and `NoNewPrivileges=yes` | November 27 |
 | `offload_frames` and `rotate_lanes` | On | November 20 |
 | `balance_flows` and `control_lane` | On, together. The pair beats hash lanes wherever it was measured | November 13 |
+| DNS discovery by RA and DHCPv6 | Tested against radvd and dnsmasq (`tests/resolvers.sh`). Beside systemd-networkd, `dhcpv6` needs that daemon's own DHCPv6 client off | December 3 |
 | Sending ACKs from the receiving worker | Rejected on measurement | November 9 |
 
 ## Rules for every change

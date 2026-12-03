@@ -235,7 +235,8 @@ cargo fmt --all -- --check
 Tests that create TAP devices and network namespaces are ignored by
 default. Run them in a disposable container, or in a QEMU guest with
 `tests/qemu-kernel.sh`. `tests/systemd.sh` exercises the unit under
-systemd.
+systemd, and `tests/resolvers.sh` runs the DNS discovery modes against
+radvd and dnsmasq.
 
 ## More documentation
 
