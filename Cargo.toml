@@ -68,6 +68,8 @@ codegen-units = 1
 section = "net"
 priority = "optional"
 maintainer-scripts = "packaging/deb/"
+# The binary is static: there is no shared library to depend on.
+depends = ""
 extended-description = """\
 UnQuic carries Ethernet frames between TAP devices over IPv6 UDP, with \
 selective repair and BBRv3 congestion control. The daemon is one static \
