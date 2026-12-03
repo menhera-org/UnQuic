@@ -8,6 +8,9 @@ license = "(Apache-2.0 OR MPL-2.0) AND BSD-3-Clause"
 readme = "README.md"
 repository = "https://github.com/menhera-org/UnQuic"
 description = "experimental user-space L2 encapsulation for kernel Linux"
+# Measurement records and the archived documents stay in the repository and
+# out of the crate: the records alone exceed the registry's 10 MiB limit.
+exclude = ["/benches/*.json", "/benches/*.txt", "/benches/*.patch", "/docs/archive/"]
 
 [dependencies]
 iphost = { version = "=0.4.4", default-features = false, features = ["ra", "dhcpv6"], optional = true }
