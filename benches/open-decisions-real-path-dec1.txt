@@ -1,0 +1,144 @@
+# The real path, December 1, the final build of November 30. Five arms rotating over four rounds, four workers and
+# four lanes a daemon, every session started inside a window that the gateway stall schedule leaves clear.
+# Arms: base and base2 = the defaults twice (the noise reference); txq64 = the TAP's transmit queue set to 64
+# entries (the harness default is 500); hold200 = tx_hold_us 200; loss100 = loss_threshold_permille 100.
+
+## The path without a daemon: plain UDP, sixteen flows of 44-segment sends, 30 s points
+# time (UTC), sending side, offered, sent, delivered, datagrams lost, reordered, receive socket overflows
+02:09:20 left offered 1.00 G sent 1.00 G delivered 1.00 G lost 0.015% reordered 0 socket overflow 0
+02:09:58 left offered 3.00 G sent 3.00 G delivered 3.00 G lost 0.011% reordered 0 socket overflow 0
+02:10:35 right offered 1.00 G sent 1.00 G delivered 1.00 G lost 0.012% reordered 0 socket overflow 0
+02:11:13 right offered 3.00 G sent 3.00 G delivered 2.93 G lost 2.464% reordered 0 socket overflow 0
+02:12:12 left offered 1.00 G sent 1.00 G delivered 0.99 G lost 0.555% reordered 0 socket overflow 0
+02:13:15 left offered 3.00 G sent 3.00 G delivered 3.00 G lost 0.075% reordered 0 socket overflow 0
+02:13:53 right offered 1.00 G sent 1.00 G delivered 1.00 G lost 0.011% reordered 0 socket overflow 0
+02:14:49 right offered 3.00 G sent 3.00 G delivered 3.00 G lost 0.031% reordered 0 socket overflow 0
+
+## TCP: four iperf3 streams each way, unlimited, two 10 s points a session (the first includes the session's start)
+# arm round/point | received left to right, sender retransmits | the same right to left | daemon CPU left right
+base     r1/0  | L>R  2.66 G retr   5994 | R>L  2.83 G retr   6651 | daemon CPU  180%  158%
+base     r1/1  | L>R  3.81 G retr   4182 | R>L  2.52 G retr   6690 | daemon CPU  220%  165%
+base     r2/0  | L>R  3.33 G retr   7212 | R>L  1.81 G retr   3806 | daemon CPU  188%  140%
+base     r2/1  | L>R  2.48 G retr    463 | R>L  2.42 G retr   5031 | daemon CPU  169%  140%
+base     r3/0  | L>R  0.90 G retr    205 | R>L  1.71 G retr   1737 | daemon CPU   98%   91%
+base     r3/1  | L>R  2.55 G retr    928 | R>L  3.39 G retr   4394 | daemon CPU  181%  166%
+base     r4/0  | L>R  1.75 G retr   1621 | R>L  3.31 G retr   6694 | daemon CPU  152%  139%
+base     r4/1  | L>R  2.59 G retr   7888 | R>L  3.05 G retr   6130 | daemon CPU  181%  156%
+base2    r1/0  | L>R  1.29 G retr    123 | R>L  2.35 G retr   3721 | daemon CPU  123%  122%
+base2    r1/1  | L>R  2.75 G retr   1366 | R>L  3.08 G retr   8863 | daemon CPU  188%  171%
+base2    r2/0  | L>R  2.78 G retr   1485 | R>L  2.48 G retr   9914 | daemon CPU  180%  155%
+base2    r2/1  | L>R  2.67 G retr    660 | R>L  2.85 G retr  11969 | daemon CPU  176%  149%
+base2    r3/0  | L>R  3.83 G retr   1152 | R>L  2.77 G retr   2929 | daemon CPU  227%  174%
+base2    r3/1  | L>R  1.97 G retr    134 | R>L  3.74 G retr  11514 | daemon CPU  167%  174%
+base2    r4/0  | L>R  1.72 G retr    216 | R>L  2.97 G retr   7966 | daemon CPU  141%  137%
+base2    r4/1  | L>R  1.89 G retr    613 | R>L  3.29 G retr   5518 | daemon CPU  154%  150%
+hold200  r1/0  | L>R  2.48 G retr   3799 | R>L  3.24 G retr   4114 | daemon CPU  181%  163%
+hold200  r1/1  | L>R  3.68 G retr   3066 | R>L  2.57 G retr  11102 | daemon CPU  217%  168%
+hold200  r2/0  | L>R  1.16 G retr   1109 | R>L  0.90 G retr    510 | daemon CPU   90%   62%
+hold200  r2/1  | L>R  2.46 G retr   3208 | R>L  2.96 G retr   8093 | daemon CPU  173%  150%
+hold200  r3/0  | L>R  2.48 G retr   1471 | R>L  3.49 G retr   4340 | daemon CPU  182%  168%
+hold200  r3/1  | L>R  1.88 G retr   4173 | R>L  3.62 G retr  16795 | daemon CPU  160%  163%
+hold200  r4/0  | L>R  1.02 G retr     86 | R>L  2.71 G retr   2730 | daemon CPU  118%  124%
+hold200  r4/1  | L>R  2.68 G retr    731 | R>L  3.07 G retr  12105 | daemon CPU  185%  160%
+loss100  r1/0  | L>R  2.46 G retr    455 | R>L  2.63 G retr   4126 | daemon CPU  169%  134%
+loss100  r1/1  | L>R  2.81 G retr    670 | R>L  2.88 G retr   2731 | daemon CPU  185%  148%
+loss100  r2/0  | L>R  2.95 G retr   1062 | R>L  2.90 G retr   4688 | daemon CPU  193%  149%
+loss100  r2/1  | L>R  2.74 G retr    963 | R>L  3.21 G retr   4031 | daemon CPU  188%  157%
+loss100  r3/0  | L>R  2.81 G retr    724 | R>L  3.26 G retr  10955 | daemon CPU  193%  168%
+loss100  r3/1  | L>R  3.22 G retr   3490 | R>L  3.21 G retr   6193 | daemon CPU  210%  167%
+loss100  r4/0  | L>R  2.50 G retr   3509 | R>L  3.07 G retr   4706 | daemon CPU  176%  146%
+loss100  r4/1  | L>R  2.27 G retr   1137 | R>L  3.10 G retr  10079 | daemon CPU  170%  144%
+txq64    r1/0  | L>R  1.16 G retr   4035 | R>L  3.01 G retr   7720 | daemon CPU  121%  143%
+txq64    r1/1  | L>R  1.15 G retr   1575 | R>L  3.44 G retr   9679 | daemon CPU  128%  154%
+txq64    r2/0  | L>R  0.97 G retr    217 | R>L  1.51 G retr    970 | daemon CPU   98%   82%
+txq64    r2/1  | L>R  1.89 G retr   1582 | R>L  2.97 G retr   6935 | daemon CPU  149%  138%
+txq64    r3/0  | L>R  1.01 G retr    174 | R>L  1.72 G retr    973 | daemon CPU   94%   86%
+txq64    r3/1  | L>R  1.04 G retr   2998 | R>L  3.35 G retr   8877 | daemon CPU  123%  133%
+txq64    r4/0  | L>R  0.86 G retr    108 | R>L  0.84 G retr    424 | daemon CPU   85%   59%
+txq64    r4/1  | L>R  1.59 G retr   2179 | R>L  2.97 G retr   5822 | daemon CPU  141%  139%
+
+## UDP trains: sixteen flows of 44-segment sends at 2 and 4 Gbit/s each way, 10 s points
+# arm round point  delivered each way = sum | offered | daemon CPU left right, busiest thread | frames missing |
+# receive socket overflows | sender queue drops | frames reordered
+base     r1 p0  1.88 +  1.84 =  3.71 G | off  2.00  2.00 | CPU  128%   92% busiest  39  29 | miss  2.0%  4.2% | sockovf 0 0 | qdrop 0 689 | reord 116 2864
+base     r1 p1  3.68 +  2.01 =  5.68 G | off  4.00  4.00 | CPU  215%  149% busiest  70  47 | miss  3.8% 47.4% | sockovf 0 0 | qdrop 1640 21603 | reord 688 868
+base     r2 p0  1.92 +  1.91 =  3.83 G | off  2.00  2.00 | CPU  132%   94% busiest  41  28 | miss  0.0%  0.3% | sockovf 0 0 | qdrop 0 83 | reord 576 1660
+base     r2 p1  3.49 +  2.30 =  5.79 G | off  4.00  4.00 | CPU  205%  159% busiest  69  48 | miss  8.4% 40.0% | sockovf 0 0 | qdrop 8 23885 | reord 2654 0
+base     r3 p0  1.92 +  1.92 =  3.83 G | off  2.00  2.00 | CPU  131%   88% busiest  41  30 | miss  0.0%  0.2% | sockovf 0 0 | qdrop 0 49 | reord 1812 1812
+base     r3 p1  3.17 +  2.38 =  5.55 G | off  4.00  4.00 | CPU  200%  155% busiest  64  47 | miss 17.1% 37.8% | sockovf 0 0 | qdrop 5208 26334 | reord 412 484
+base     r4 p0  1.92 +  1.88 =  3.79 G | off  2.00  2.00 | CPU  130%  100% busiest  39  30 | miss  0.0%  2.0% | sockovf 0 0 | qdrop 0 730 | reord 692 188
+base     r4 p1  3.17 +  2.23 =  5.40 G | off  3.98  4.00 | CPU  198%  150% busiest  64  47 | miss 16.3% 41.9% | sockovf 0 0 | qdrop 3219 22541 | reord 1926 128
+base2    r1 p0  1.90 +  1.90 =  3.79 G | off  1.99  2.00 | CPU  121%   89% busiest  36  27 | miss  0.3%  1.2% | sockovf 0 0 | qdrop 27 290 | reord 1112 736
+base2    r1 p1  3.34 +  2.10 =  5.44 G | off  4.00  4.00 | CPU  196%  151% busiest  68  45 | miss 12.2% 45.0% | sockovf 0 0 | qdrop 80 31410 | reord 9758 44
+base2    r2 p0  1.92 +  1.91 =  3.83 G | off  2.00  2.00 | CPU  134%   90% busiest  48  30 | miss  0.0%  0.2% | sockovf 0 0 | qdrop 0 46 | reord 472 1616
+base2    r2 p1  3.18 +  2.52 =  5.70 G | off  4.00  4.00 | CPU  203%  158% busiest  63  47 | miss 16.6% 34.0% | sockovf 0 0 | qdrop 5942 22297 | reord 944 396
+base2    r3 p0  1.92 +  1.84 =  3.75 G | off  2.00  2.00 | CPU  130%   91% busiest  42  32 | miss  0.0%  4.2% | sockovf 0 0 | qdrop 0 721 | reord 660 1344
+base2    r3 p1  3.74 +  1.93 =  5.67 G | off  4.00  3.99 | CPU  204%  152% busiest  70  45 | miss  2.4% 49.4% | sockovf 0 0 | qdrop 0 32854 | reord 3422 708
+base2    r4 p0  1.92 +  1.91 =  3.83 G | off  2.00  2.00 | CPU  129%   89% busiest  40  30 | miss  0.0%  0.3% | sockovf 0 0 | qdrop 0 97 | reord 608 2116
+base2    r4 p1  3.34 +  2.18 =  5.52 G | off  4.00  4.00 | CPU  201%  152% busiest  65  48 | miss 12.1% 43.0% | sockovf 0 0 | qdrop 2281 23814 | reord 2468 584
+hold200  r1 p0  1.76 +  1.85 =  3.62 G | off  2.00  2.00 | CPU  125%   91% busiest  39  28 | miss  7.8%  3.4% | sockovf 0 0 | qdrop 12 717 | reord 756 1516
+hold200  r1 p1  3.35 +  2.41 =  5.76 G | off  4.00  4.00 | CPU  206%  153% busiest  67  46 | miss 11.9% 36.6% | sockovf 0 0 | qdrop 1784 20020 | reord 2200 920
+hold200  r2 p0  1.84 +  1.84 =  3.68 G | off  2.00  2.00 | CPU  127%   94% busiest  39  29 | miss  3.9%  4.0% | sockovf 0 0 | qdrop 0 739 | reord 832 256
+hold200  r2 p1  3.56 +  1.91 =  5.46 G | off  4.00  4.00 | CPU  208%  150% busiest  73  45 | miss  7.0% 50.0% | sockovf 0 0 | qdrop 0 31502 | reord 3327 176
+hold200  r3 p0  1.92 +  1.92 =  3.83 G | off  2.00  2.00 | CPU  131%   91% busiest  42  32 | miss  0.0%  0.1% | sockovf 0 0 | qdrop 0 49 | reord 1204 3019
+hold200  r3 p1  3.47 +  2.32 =  5.79 G | off  4.00  4.00 | CPU  205%  157% busiest  67  48 | miss  8.8% 39.4% | sockovf 0 0 | qdrop 3370 24656 | reord 548 888
+hold200  r4 p0  1.92 +  1.92 =  3.83 G | off  2.00  2.00 | CPU  128%   90% busiest  41  31 | miss  0.0%  0.2% | sockovf 0 0 | qdrop 0 47 | reord 1436 2408
+hold200  r4 p1  3.06 +  2.36 =  5.42 G | off  4.00  4.00 | CPU  194%  153% busiest  60  47 | miss 19.5% 38.4% | sockovf 0 0 | qdrop 7648 23250 | reord 2215 688
+loss100  r1 p0  1.92 +  1.91 =  3.83 G | off  2.00  2.00 | CPU  134%   89% busiest  48  30 | miss  0.0%  0.2% | sockovf 0 0 | qdrop 0 53 | reord 540 2276
+loss100  r1 p1  3.28 +  2.49 =  5.77 G | off  4.00  4.00 | CPU  202%  162% busiest  65  48 | miss 13.7% 35.1% | sockovf 0 0 | qdrop 2496 23190 | reord 1684 660
+loss100  r2 p0  1.76 +  1.92 =  3.68 G | off  2.00  2.00 | CPU  128%   87% busiest  45  29 | miss  8.0%  0.2% | sockovf 0 0 | qdrop 8 65 | reord 972 2500
+loss100  r2 p1  3.07 +  2.54 =  5.60 G | off  4.00  4.00 | CPU  198%  158% busiest  64  48 | miss 19.4% 33.7% | sockovf 0 0 | qdrop 2917 23441 | reord 5809 796
+loss100  r3 p0  1.92 +  1.91 =  3.83 G | off  2.00  2.00 | CPU  130%   90% busiest  42  30 | miss  0.0%  0.2% | sockovf 0 0 | qdrop 0 50 | reord 1348 2048
+loss100  r3 p1  3.43 +  2.20 =  5.62 G | off  4.00  4.00 | CPU  206%  159% busiest  67  47 | miss 10.4% 42.1% | sockovf 0 0 | qdrop 2898 20838 | reord 359 916
+loss100  r4 p0  1.87 +  1.52 =  3.38 G | off  2.00  2.00 | CPU  126%   95% busiest  42  28 | miss  2.5% 20.2% | sockovf 0 0 | qdrop 0 6589 | reord 36 1080
+loss100  r4 p1  3.67 +  2.11 =  5.79 G | off  4.00  4.00 | CPU  207%  156% busiest  72  48 | miss  4.1% 44.7% | sockovf 0 0 | qdrop 0 26923 | reord 1782 44
+txq64    r1 p0  1.91 +  1.92 =  3.83 G | off  2.00  2.00 | CPU  130%   87% busiest  41  29 | miss  0.3%  0.2% | sockovf 0 0 | qdrop 0 41 | reord 1160 1775
+txq64    r1 p1  3.41 +  2.25 =  5.66 G | off  4.00  4.00 | CPU  199%  153% busiest  65  48 | miss 10.9% 41.4% | sockovf 0 0 | qdrop 760 24584 | reord 676 452
+txq64    r2 p0  1.91 +  1.91 =  3.83 G | off  2.00  2.00 | CPU  130%   89% busiest  42  31 | miss  0.3%  0.2% | sockovf 0 0 | qdrop 0 48 | reord 2996 2649
+txq64    r2 p1  2.62 +  2.77 =  5.39 G | off  4.00  4.00 | CPU  186%  153% busiest  59  46 | miss 31.6% 27.7% | sockovf 0 0 | qdrop 6074 10473 | reord 92 1044
+txq64    r3 p0  1.75 +  1.75 =  3.49 G | off  2.00  2.00 | CPU  123%   92% busiest  38  27 | miss  8.7%  9.0% | sockovf 0 0 | qdrop 0 2680 | reord 1143 904
+txq64    r3 p1  3.14 +  2.20 =  5.33 G | off  4.00  4.00 | CPU  193%  152% busiest  62  46 | miss 18.0% 42.7% | sockovf 0 0 | qdrop 4978 20875 | reord 1522 508
+txq64    r4 p0  1.76 +  1.72 =  3.48 G | off  2.00  2.00 | CPU  121%   93% busiest  38  28 | miss  8.1% 10.6% | sockovf 0 0 | qdrop 0 2821 | reord 784 4904
+txq64    r4 p1  2.79 +  2.28 =  5.06 G | off  4.00  4.00 | CPU  177%  141% busiest  56  44 | miss 27.3% 40.6% | sockovf 0 0 | qdrop 1330 9728 | reord 6505 1872
+
+## UDP single frames: sixteen flows at 1 and 2 Gbit/s each way, 10 s points
+base     r1 p0  0.95 +  0.93 =  1.88 G | off  1.00  1.00 | CPU  114%  102% busiest  35  36 | miss  0.3%  3.2% | sockovf 0 0 | qdrop 0 18 | reord 0 2
+base     r1 p1  1.90 +  1.91 =  3.81 G | off  2.00  2.00 | CPU  182%  177% busiest  63  64 | miss  0.9%  0.3% | sockovf 0 0 | qdrop 19 0 | reord 128 45
+base     r2 p0  0.95 +  0.93 =  1.88 G | off  1.00  1.00 | CPU  111%   98% busiest  37  30 | miss  0.2%  3.4% | sockovf 0 0 | qdrop 0 77 | reord 10 0
+base     r2 p1  1.90 +  1.90 =  3.80 G | off  2.00  2.00 | CPU  182%  178% busiest  63  64 | miss  0.9%  0.9% | sockovf 0 0 | qdrop 37 4 | reord 73 96
+base     r3 p0  0.95 +  0.96 =  1.91 G | off  1.00  1.00 | CPU  116%   95% busiest  36  29 | miss  0.3%  0.3% | sockovf 0 0 | qdrop 0 0 | reord 0 0
+base     r3 p1  1.89 +  1.91 =  3.80 G | off  2.00  2.00 | CPU  180%  170% busiest  63  66 | miss  1.0%  0.6% | sockovf 0 0 | qdrop 85 25 | reord 58 155
+base     r4 p0  0.95 +  0.93 =  1.88 G | off  1.00  1.00 | CPU  114%  102% busiest  36  32 | miss  0.2%  3.1% | sockovf 0 0 | qdrop 0 55 | reord 0 104
+base     r4 p1  1.91 +  1.88 =  3.78 G | off  2.00  2.00 | CPU  181%  183% busiest  63  64 | miss  0.4%  2.1% | sockovf 0 0 | qdrop 46 34 | reord 24 565
+base2    r1 p0  0.91 +  0.93 =  1.84 G | off  1.00  1.00 | CPU  112%  102% busiest  35  34 | miss  5.4%  2.8% | sockovf 0 0 | qdrop 0 1 | reord 20 19
+base2    r1 p1  1.89 +  1.90 =  3.79 G | off  2.00  2.00 | CPU  183%  181% busiest  68  64 | miss  1.2%  1.0% | sockovf 0 0 | qdrop 48 71 | reord 77 79
+base2    r2 p0  0.95 +  0.95 =  1.90 G | off  0.99  1.00 | CPU  114%   94% busiest  38  31 | miss  0.4%  0.7% | sockovf 0 0 | qdrop 12 0 | reord 37 0
+base2    r2 p1  1.87 +  1.86 =  3.73 G | off  2.00  2.00 | CPU  183%  171% busiest  63  62 | miss  2.2%  3.0% | sockovf 0 0 | qdrop 0 46 | reord 51 48
+base2    r3 p0  0.95 +  0.96 =  1.91 G | off  1.00  1.00 | CPU  116%   96% busiest  39  30 | miss  0.3%  0.3% | sockovf 0 0 | qdrop 0 10 | reord 0 21
+base2    r3 p1  1.90 +  1.90 =  3.80 G | off  1.99  2.00 | CPU  183%  168% busiest  63  65 | miss  0.5%  0.8% | sockovf 0 0 | qdrop 59 10 | reord 4 0
+base2    r4 p0  0.96 +  0.96 =  1.91 G | off  1.00  1.00 | CPU  116%   96% busiest  36  30 | miss  0.2%  0.3% | sockovf 0 0 | qdrop 0 0 | reord 0 4
+base2    r4 p1  1.90 +  1.90 =  3.80 G | off  1.99  2.00 | CPU  182%  174% busiest  62  62 | miss  0.6%  0.8% | sockovf 0 0 | qdrop 53 3 | reord 77 37
+hold200  r1 p0  0.96 +  0.96 =  1.91 G | off  1.00  1.00 | CPU  114%   96% busiest  41  29 | miss  0.3%  0.3% | sockovf 0 0 | qdrop 0 0 | reord 6 0
+hold200  r1 p1  1.91 +  1.90 =  3.81 G | off  2.00  2.00 | CPU  186%  175% busiest  64  66 | miss  0.4%  0.7% | sockovf 0 0 | qdrop 3 7 | reord 331 71
+hold200  r2 p0  0.95 +  0.96 =  1.90 G | off  1.00  1.00 | CPU  111%   95% busiest  38  36 | miss  0.7%  0.4% | sockovf 0 0 | qdrop 6 0 | reord 5 0
+hold200  r2 p1  1.90 +  1.90 =  3.80 G | off  2.00  2.00 | CPU  184%  171% busiest  64  62 | miss  0.8%  0.8% | sockovf 0 0 | qdrop 43 0 | reord 137 20
+hold200  r3 p0  0.88 +  0.87 =  1.75 G | off  1.00  1.00 | CPU  111%   93% busiest  38  34 | miss  8.2%  8.9% | sockovf 0 0 | qdrop 0 0 | reord 0 9
+hold200  r3 p1  1.90 +  1.91 =  3.81 G | off  2.00  2.00 | CPU  187%  172% busiest  65  62 | miss  0.5%  0.6% | sockovf 0 0 | qdrop 499 0 | reord 177 67
+hold200  r4 p0  0.93 +  0.93 =  1.86 G | off  1.00  1.00 | CPU  113%  104% busiest  36  37 | miss  3.2%  2.9% | sockovf 0 0 | qdrop 0 18 | reord 0 25
+hold200  r4 p1  1.91 +  1.92 =  3.82 G | off  1.99  2.00 | CPU  187%  183% busiest  69  65 | miss  0.1%  0.2% | sockovf 0 0 | qdrop 17 0 | reord 24 194
+loss100  r1 p0  0.87 +  0.95 =  1.83 G | off  1.00  1.00 | CPU  115%   94% busiest  36  29 | miss  8.9%  0.4% | sockovf 0 0 | qdrop 107 39 | reord 31 5
+loss100  r1 p1  1.91 +  1.91 =  3.81 G | off  2.00  2.00 | CPU  187%  174% busiest  69  64 | miss  0.3%  0.6% | sockovf 0 0 | qdrop 0 7 | reord 326 8
+loss100  r2 p0  0.93 +  0.93 =  1.86 G | off  1.00  1.00 | CPU  115%  100% busiest  36  34 | miss  2.8%  2.8% | sockovf 0 0 | qdrop 0 40 | reord 3 17
+loss100  r2 p1  1.90 +  1.92 =  3.82 G | off  1.99  2.00 | CPU  188%  177% busiest  65  67 | miss  0.4%  0.2% | sockovf 0 0 | qdrop 3 0 | reord 154 2
+loss100  r3 p0  0.91 +  0.93 =  1.84 G | off  1.00  1.00 | CPU  113%  100% busiest  39  34 | miss  4.6%  2.9% | sockovf 0 0 | qdrop 13 0 | reord 0 23
+loss100  r3 p1  1.90 +  1.90 =  3.80 G | off  2.00  2.00 | CPU  186%  180% busiest  66  64 | miss  0.9%  0.8% | sockovf 0 0 | qdrop 0 6 | reord 2 32
+loss100  r4 p0  0.95 +  0.96 =  1.91 G | off  1.00  1.00 | CPU  117%   97% busiest  36  31 | miss  0.8%  0.3% | sockovf 0 0 | qdrop 0 0 | reord 9 0
+loss100  r4 p1  1.91 +  1.90 =  3.81 G | off  2.00  2.00 | CPU  180%  174% busiest  67  62 | miss  0.3%  0.8% | sockovf 0 0 | qdrop 37 9 | reord 26 11
+txq64    r1 p0  0.70 +  0.76 =  1.46 G | off  1.00  1.00 | CPU  103%   89% busiest  33  32 | miss 26.8% 20.6% | sockovf 0 0 | qdrop 61 0 | reord 3 0
+txq64    r1 p1  1.38 +  0.90 =  2.28 G | off  1.99  2.00 | CPU  146%  103% busiest  57  33 | miss 27.7% 53.1% | sockovf 0 0 | qdrop 17 0 | reord 58 0
+txq64    r2 p0  0.71 +  0.71 =  1.41 G | off  1.00  1.00 | CPU  101%   79% busiest  31  26 | miss 26.2% 26.2% | sockovf 0 0 | qdrop 0 0 | reord 0 25
+txq64    r2 p1  0.91 +  0.93 =  1.84 G | off  2.00  2.00 | CPU  111%   98% busiest  36  39 | miss 52.6% 51.3% | sockovf 0 0 | qdrop 0 32 | reord 11 228
+txq64    r3 p0  0.70 +  0.73 =  1.43 G | off  0.98  1.00 | CPU  102%   80% busiest  30  27 | miss 25.5% 24.2% | sockovf 0 0 | qdrop 0 0 | reord 8 15
+txq64    r3 p1  0.92 +  1.01 =  1.93 G | off  1.90  2.00 | CPU  108%  100% busiest  30  37 | miss 49.4% 47.4% | sockovf 0 0 | qdrop 0 12 | reord 28 280
+txq64    r4 p0  0.70 +  0.75 =  1.44 G | off  1.00  1.00 | CPU  100%   80% busiest  31  27 | miss 27.3% 22.1% | sockovf 0 0 | qdrop 0 0 | reord 0 6
+txq64    r4 p1  0.87 +  0.93 =  1.80 G | off  1.98  2.00 | CPU  109%   96% busiest  41  34 | miss 54.2% 51.5% | sockovf 0 0 | qdrop 0 44 | reord 0 30

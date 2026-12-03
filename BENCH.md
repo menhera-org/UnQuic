@@ -4749,6 +4749,64 @@ at 0.5 Gbit/s and a quarter less at 1, nearly all of it the busy hold, for
 less at 2, nearly all of it folding, and the same at the limit. A real
 four-core box is still unmeasured: none was at hand.
 
+## Five open decisions on the real path (December 1, closed)
+
+ROADMAP.md carried five questions from before the worker holds and lane
+folding existed: forward error correction, a short TAP transmit queue set
+by the daemon, `tx_hold_us = 200` by default, where frames wait behind a
+reader that transmits nothing, and a `loss_threshold_permille` above 20.
+Three have a switch and ran across the real path on the final build: five
+arms rotating over four rounds, four workers and four lanes a daemon, two
+10 s points a session, the defaults twice as the noise reference
+([rows](benches/open-decisions-real-path-dec1.txt)). Delivered Gbit/s left
+to right and right to left at each session's second point, the range over
+the four rounds:
+
+| Arm | TCP, four streams each way | UDP trains, 4 Gbit/s offered each way | Single frames, 2 Gbit/s offered each way |
+| --- | --- | --- | --- |
+| Defaults | 2.48–3.81, 2.42–3.39 | 3.17–3.68, 2.01–2.38 | 1.89–1.91, 1.88–1.91 |
+| Defaults again | 1.89–2.75, 2.85–3.74 | 3.18–3.74, 1.93–2.52 | 1.87–1.90, 1.86–1.90 |
+| TAP transmit queue of 64 | 1.04–1.89, 2.97–3.44 | 2.62–3.41, 2.20–2.77 | 0.87–1.38, 0.90–1.01 |
+| `tx_hold_us = 200` | 1.88–3.68, 2.57–3.62 | 3.06–3.56, 1.91–2.41 | 1.90–1.91, 1.90–1.92 |
+| `loss_threshold_permille = 100` | 2.27–3.22, 2.88–3.21 | 3.07–3.67, 2.11–2.54 | 1.90–1.91, 1.90–1.92 |
+
+A 64-entry queue is harmful now. A busy worker holds its small turns up
+to 1 ms (`busy_hold_us`), and 64 entries overflow in that time: the TAP
+dropped 20–27% of single frames at 1 Gbit/s each way and 28–54% at 2,
+where the 500-entry queue of the other arms dropped 0.2–3.3%. TCP left to
+right fell to 1.0–1.9 Gbit/s where the other four arms got 1.9–3.8. The
+lower overload delay that 64 entries bought on
+[November 12](#tap-queue-length-and-overload-delay) was measured before
+the holds. The daemon keeps raising a TAP's queue to at least 1000 at
+startup and sets nothing shorter.
+
+`tx_hold_us = 200` changes nothing here: delivery matches the defaults in
+all three loads and the daemons' CPU on single frames is 184–187% and
+171–183% of a core against 180–183% and 168–183%. The turn hold and the
+busy hold already gather a lane's frames before it sends. The default
+stays 0.
+
+`loss_threshold_permille = 100` changes nothing either. It answered
+receive sockets held at 416 KiB that overflow in clumps; with the
+privileges of the shipped unit the daemon gets its full buffers, and no
+receive socket overflowed in any of these sessions. The default stays 20,
+and 100 remains the setting for a host that cannot raise its buffers.
+
+Forward error correction has nothing to recover on this path. Plain UDP
+with no daemon, sixteen flows at 1 and 3 Gbit/s for 30 s each, lost
+0.011–0.075% of its datagrams in six points of eight and 0.56% and 2.46%
+in the other two, with nothing reordered. Those two are taken for bursts,
+as the earlier outages on this path were, and were not resolved in time;
+repair packets of a few percent do not cover a burst. On a shared access
+line loss is also the congestion signal, which recovered packets
+acknowledged as received would hide. It is not built, and the 5% loss row
+stays unmet.
+
+The reader that transmits nothing needs six or more other data lanes,
+which is eight workers, and was not run here: with four workers a daemon
+it cannot occur, and folding closes lanes a light session does not need.
+The behaviour of November 19 stays.
+
 ## The per-frame cost on November 19
 
 A profile build of `34aced8` on the full-size efficiency point (eight

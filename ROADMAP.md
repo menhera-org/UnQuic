@@ -7,6 +7,29 @@ read that section before writing code. Keep the "Current status" paragraph in
 section 15 of the design and the "Implementation status" section of
 [README.md](README.md) true after every step.
 
+## December 1 checkpoint
+
+Five decisions listed as open under the November 12 checkpoint are
+closed, on measurements across the real path with the final build
+([BENCH.md](BENCH.md#five-open-decisions-on-the-real-path-december-1-closed)).
+None of them would raise throughput there.
+
+- Forward error correction (decision 1) is not built. The path loses
+  0.01–0.08% of plain UDP outside two points that look like bursts, which
+  repair packets do not cover, and recovered loss would hide congestion on
+  a shared line. The 5% loss row stays unmet.
+- The daemon sets no short TAP transmit queue (decision 2). With the busy
+  hold, 64 entries drop 20–54% of single frames at 1 and 2 Gbit/s each way
+  and halve TCP in one direction. README.md no longer recommends 64.
+- `daemon.tx_hold_us` stays 0 (decision 4). At 200 it changes neither
+  delivery nor CPU now that workers hold their turns.
+- Frames keep waiting in the sender behind a reader that only reads
+  (decision 10). It needs eight workers a daemon and was not run on the
+  real path.
+- `daemon.loss_threshold_permille` stays 20 (decision 11). At 100 it
+  changes nothing where receive buffers are full size; 100 remains the
+  setting for hosts that cannot raise them.
+
 ## November 27 checkpoint
 
 CPU for single frames. Frames that reach the TAP one at a time cost
@@ -1058,11 +1081,12 @@ Balanced lanes rescue the same point differently (decision 5 below).
 
 Decisions only the user can make, each blocking a remaining goal:
 
-1. FEC for the 5% loss row only helps if packets it recovers are
+1. Closed December 1: not built (checkpoint above). FEC for the 5% loss row only helps if packets it recovers are
    acknowledged as received, which hides their loss from congestion control,
    congestion losses included. Is that acceptable, and if so, under what
    limit?
-2. Should the daemon set a short transmit queue (for example 64 entries) on
+2. Closed December 1: no, and 64 entries now lose frames (checkpoint
+   above). Should the daemon set a short transmit queue (for example 64 entries) on
    the TAPs it creates, or leave it to the operator as now? On the decision
    workload at 5G, 64 entries instead of 500 cut p99 delay from 25–42 ms to
    11–14 ms with delivery unchanged, and on the sixteen-worker loopback check
@@ -1077,7 +1101,8 @@ Decisions only the user can make, each blocking a remaining goal:
    buffers still overflow 1,000–38,000 times in a 60-second run and each
    overflow costs repairs, so the question is now how much margin the gate
    should show, and on what hardware and core budget.
-4. Should `daemon.tx_hold_us` default to 200? It saves 5–6% of CPU per
+4. Closed December 1: it stays 0 (checkpoint above). Should
+   `daemon.tx_hold_us` default to 200? It saves 5–6% of CPU per
    delivered bit at 0.5 Gbit/s and about 3% at 2G, leaves 5G unchanged and
    no longer shows a loss of its own, but it
    adds about 33 µs to the median one-way delay and 0.2 ms at p99 for light
@@ -1363,7 +1388,8 @@ Decisions only the user can make, each blocking a remaining goal:
    on the same standing instruction; `rotate_lanes = false` undoes it.
    Both kernel suites ran with it on
    ([BENCH.md](BENCH.md#four-workers-with-lane-rotation-and-offload-frames-november-20)).
-10. Open since November 19: where should frames wait when the lanes are
+10. Closed December 1: the new behaviour stays (checkpoint above). Open
+   from November 19: where should frames wait when the lanes are
    held back for a moment? Since a TAP reader with six or more other data
    lanes transmits none itself, it reads on while lane owners queue what
    it hands them, and frames older than their lifetime (20 ms on a 4.5 ms
@@ -1378,7 +1404,8 @@ Decisions only the user can make, each blocking a remaining goal:
    is for. If the old behaviour is wanted, a small buffer credit for a
    reader that only reads would bring it back; it is not built
    ([BENCH.md](BENCH.md#a-reader-that-transmits-nothing-november-19-landed)).
-11. Open since November 19: should `loss_threshold_permille` be higher
+11. Closed December 1: the default stays 20 (checkpoint above). Open
+   from November 19: should `loss_threshold_permille` be higher
    than 20 where receive buffers cannot be raised? A lane's receive
    socket that overflows drops half of a few hundred packets at once.
    With many lanes that is 2–6% of one round's inflight for the whole
