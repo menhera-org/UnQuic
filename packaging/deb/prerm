@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+# An upgrade leaves the running daemon alone.
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+    deb-systemd-invoke stop unquic.service
+fi

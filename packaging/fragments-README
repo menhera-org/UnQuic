@@ -1,0 +1,4 @@
+Files in this directory whose names end in .toml are read after
+/etc/unquic/unquic.toml, in file-name order, as one configuration. Each may
+add [[endpoints]], [[peers]] and [[sessions]] tables. A [daemon] table may
+appear in one file only.

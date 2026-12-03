@@ -291,7 +291,7 @@ one read and undergo bounded userspace segmentation. Older kernels use the
 checksum-only fallback and segment before TAP reads.
 The kernel test also covers the older behavior: UDP_SEGMENT fails with EIO
 when all TAP read offloads are disabled. The direct veth measurements in
-BENCH.md establish harness capacity, not tunnel throughput.
+bench-log.md establish harness capacity, not tunnel throughput.
 
 The Linux interfaces are described in [udp(7)](https://man7.org/linux/man-pages/man7/udp.7.html).
 The checksum prerequisite is visible in

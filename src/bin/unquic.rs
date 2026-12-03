@@ -10,6 +10,9 @@ mod host;
 mod notify;
 #[path = "unquic/restart.rs"]
 mod restart;
+#[cfg(any(feature = "setup-systemd", test))]
+#[path = "unquic/setup.rs"]
+mod setup;
 
 use std::{
     io::{self, Write},
@@ -562,7 +565,13 @@ unquic run <config.toml> | \
 unquic start <config.toml> <pid-file> | unquic restart <pid-file> | \
 unquic status <pid-file> | \
 unquic systemd-unit <config.toml> <pid-file> [<installed binary>] | \
-unquic remove-tap <name> | unquic adopt-version";
+unquic remove-tap <name> | unquic adopt-version | unquic --notices";
+// The installer exists only in a standalone build; packages leave it out.
+const SETUP_USAGE: &str = if cfg!(feature = "setup-systemd") {
+    " | unquic --setup-systemd [--prefix <dir>]"
+} else {
+    ""
+};
 
 fn absolute(path: std::ffi::OsString) -> io::Result<std::path::PathBuf> {
     let path = std::path::PathBuf::from(path);
@@ -595,10 +604,10 @@ fn execute() -> io::Result<u8> {
             io::stdout().lock().write_all(text.as_bytes())?;
         }
         (Some(command), Some(path), None, None) if command == "check-config" => {
-            runtime::check(config::Loaded::parse(&std::fs::read_to_string(path)?)?.config)?;
+            runtime::check(config::Loaded::parse(&config::read(path.as_ref())?)?.config)?;
         }
         (Some(command), Some(path), None, None) if command == "run" => {
-            let loaded = config::Loaded::parse(&std::fs::read_to_string(path)?)?;
+            let loaded = config::Loaded::parse(&config::read(path.as_ref())?)?;
             let inherited = restart::entry(&sessions(&loaded.config))?;
             let (adopted, pid_path) = inherited.map_or((Vec::new(), None), |i| {
                 forget(&i.dropped);
@@ -615,7 +624,7 @@ fn execute() -> io::Result<u8> {
         (Some(command), Some(path), Some(pid_file), None) if command == "start" => {
             let path = absolute(path)?;
             let pid_file = absolute(pid_file)?;
-            let loaded = config::Loaded::parse(&std::fs::read_to_string(&path)?)?;
+            let loaded = config::Loaded::parse(&config::read(&path)?)?;
             // Report configuration errors from the launching process, before forking.
             loaded.config.clone().validate().map_err(io::Error::other)?;
             let inherited = restart::entry(&sessions(&loaded.config))?;
@@ -664,13 +673,41 @@ fn execute() -> io::Result<u8> {
             let text = daemon::unit(&binary, &absolute(path)?, &absolute(pid_file)?)?;
             io::stdout().lock().write_all(text.as_bytes())?;
         }
+        #[cfg(feature = "setup-systemd")]
+        (Some(command), None, None, None) if command == "--setup-systemd" => {
+            return Ok(setup::run(None, &std::env::current_exe()?));
+        }
+        #[cfg(feature = "setup-systemd")]
+        (Some(command), Some(option), Some(prefix), None)
+            if command == "--setup-systemd" && option == "--prefix" =>
+        {
+            let prefix = std::path::PathBuf::from(prefix);
+            return Ok(setup::run(Some(&prefix), &std::env::current_exe()?));
+        }
+        // A release archive holds the binary alone, so the notices travel in it.
+        // The two licences of choice are named; the BBR notice is printed whole,
+        // because its terms ask for that text with every binary.
+        (Some(command), None, None, None) if command == "--notices" => {
+            const NOTICES: &str = concat!(
+                "UnQuic ",
+                env!("CARGO_PKG_VERSION"),
+                " <",
+                env!("CARGO_PKG_REPOSITORY"),
+                ">\n",
+                "Licensed under either of the Apache License, Version 2.0\n",
+                "<https://www.apache.org/licenses/LICENSE-2.0> or the Mozilla Public\n",
+                "License, Version 2.0 <https://www.mozilla.org/MPL/2.0/>, at your option.\n\n",
+                include_str!("../../LICENSE-BBR"),
+            );
+            io::stdout().lock().write_all(NOTICES.as_bytes())?;
+        }
         (Some(command), None, None, None) if command == "--help" || command == "-h" => {
-            writeln!(io::stdout().lock(), "Usage: {USAGE}")?;
+            writeln!(io::stdout().lock(), "Usage: {USAGE}{SETUP_USAGE}")?;
         }
         _ => {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                format!("usage: {USAGE}"),
+                format!("usage: {USAGE}{SETUP_USAGE}"),
             ));
         }
     }

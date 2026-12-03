@@ -1,5 +1,5 @@
 #!/bin/sh
-# One side of a two-host run of the daemon over a real path; see benches/udp_load.md.
+# One side of a two-host run of the daemon over a real path; see docs/udp_load.md.
 # Run as root on each host, in a private mount namespace and the host's own
 # network namespace, with the same START and settings on both:
 #   unshare -m --propagation private sh pair_side.sh SIDE DAEMON UDP_LOAD OUT LOCAL6 PEER6 START

@@ -107,15 +107,15 @@ Gbit/s at an offer-limited load instead.
 
 | Requirement | Current evidence | Remaining gap |
 | --- | --- | --- |
-| At least 20 Gbit/s each way at inner MTU 1500 | November 19: sixteen workers per daemon deliver 20.1–20.7 Gbit/s each way in five of five 60 s runs with `offload_frames`, and in four of five without it (the fifth reads 19.90 one way), at 800–863% and 942–996% of a core per daemon, thirty-two QinQ flows at 21 Gbit/s offered ([BENCH.md](#one-report-per-ack-november-19-landed)). Before that: loopback overload check (QinQ, eight workers, sixteen 44-segment GSO flows, 21 Gbit/s requested): 5.49 / 5.70 Gbit/s after the window RTT floor, busiest thread 98%. With sixteen workers per daemon and thirty-two flows: 7.11 / 7.03 Gbit/s, no thread above 75%, limited by receive-socket overflow under the container's 416 KiB buffer ([BENCH.md](#sixteen-workers-per-daemon-november-11-exploratory)). Over a 9000-byte outer path: 10.27 / 13.90 Gbit/s with QinQ and 10.78 / 17.82 with one tag at sixteen workers, 13.36 / 11.77 with QinQ at eight, at 34–45% less CPU per bit ([BENCH.md](#a-9000-byte-outer-path-on-the-loopback-check-november-12)) | November 19: the margin over 20 is one or two percent, as large as this host's own variation, and the acceptance profile was frozen at this run's settings on November 27 (design section 16). It takes sixteen workers per daemon, eight to ten cores of them busy. Earlier: at a 1500-byte outer path the per-bit cost must roughly halve; a 9000-byte path halves it but no thread then saturates, and reordering and overflows rise. One left worker does two jobs: it reads every L→R frame from the TAP (QinQ input all lands on one queue) and receives the R→L lanes it owns. L→R senders idle for its input; its socket overflows and R→L loses packets, so BBR cuts. More receive buffers move capacity from L→R to R→L (+11% total, L→R −14%); letting tun spread reads costs 23% more CPU per bit ([BENCH.md](#receive-buffers-for-a-busy-reader-november-11)). Next: keep receive work off the TAP reader, or split TAP reading inside the daemon. |
-| Goodput must plateau under excess traffic | November 19, `1f28d42`: on the decision workload every 5G total is 0.8–2.0 Gbit/s above its 2G total; sixteen flows deliver 1.92–1.96 Gbit/s each way at 2G offered and 2.16–2.73 at 5G, four flows 1.70–1.95 and 2.32–2.90 ([BENCH.md](#the-decision-workload-on-the-current-build-november-19)). Earlier: decision workload (four workers, 4.5 ms), `3178088`: sixteen flows deliver 1.62 / 1.64 Gbit/s at 2G offered and 2.03 / 1.58 at 5G; four flows 1.31 / 1.73 and 0.92 / 1.38 ([BENCH.md](#decision-workload-baseline-november-12-evening)). With the read margin (`3b9e86f`) every 5G total matches or exceeds its 2G total: four flows 1.21 / 2.07 at 5G, sixteen 2.03 / 1.77 ([BENCH.md](#owners-refusing-each-other-a-read-margin-landed)). Workers run at 77–99% of a core | Lossy four-flow L→R still falls 10% from 2G to 5G, and overloaded p99 delay rose with the extra delivery. Per-frame CPU cost; the single-flow transmit worker spends about 6 µs per 1522-byte frame on the remote host, a quarter of it in `sendmmsg`. |
-| TCP through the tunnel | Loopback, eight workers, eight iperf3 streams each way: 9.2–9.9 Gbit/s in total at about 1 core per Gbit/s, about 1% of segments retransmitted ([BENCH.md](#tap-queue-length-and-overload-delay)). November 26, across the real path: one iperf3 stream each way gets 2.3–2.4 Gbit/s, four 2.8–3.0 and sixteen 2.5–3.1, both directions at once, where direct TCP toward the lossy direction gets 0.40 with one stream and 1.60 with four ([BENCH.md](#tcp-through-the-tunnel-across-the-real-path-november-26)) | Losses come from receive-socket overflows under the container's 416 KiB buffers; the daemon cannot raise them without `CAP_NET_ADMIN`. On the real path sixteen streams each way retransmit ten to twenty times as much as four for no more delivery, unexamined. |
-| Small-frame overload must remain efficient | November 20, with offload frames on by default: untagged 64-byte frames, sixteen flows, unlimited: 11.8–12.8 / 13.2 M frames/s with eight workers and 12.6–12.7 / 13.6–14.1 M with sixteen, at 0.44–0.57 cores per M frames/s, and the 40M rows arrive complete ([BENCH.md](#offload-frames-and-lane-rotation-on-by-default-november-20-landed)). November 19, `1f28d42`, without them: 3.24–3.35 / 4.15–4.32 M frames/s with eight workers and 7.50–8.52 / 5.62–6.42 M with sixteen, at 1.6–1.8 cores per M frames/s ([BENCH.md](#small-frame-rows-on-the-current-build-november-19)). November 12: untagged 64-byte frames, sixteen flows: 3.24–3.43 / 3.27–3.48 M frames/s unlimited with eight workers and 4.23–4.53 / 4.16–4.57 M with sixteen, against 5.87 / 5.74 M for the pre-recovery build; QinQ 128-byte frames 2.18–2.31 / 3.32–3.53 M; 1.85–1.95 cores per M frames/s against 1.28–1.33 ([BENCH.md](#small-frame-rows-at-the-current-build-november-12)) | About 45% more CPU per frame since recovery and BBR, spread across transmit bookkeeping with no single large target; four candidates cut 0–3% at overload, and the expiry heap landed at −4.2% CPU per frame offer-limited ([BENCH.md](#where-the-small-frame-cost-comes-from-november-12)). One to one and a half of eight workers per daemon idle because tun's queue hash leaves them no transmit work; balanced lanes do not change this. High ingress loss persists; mixed traffic and non-coalescible frames remain unverified. |
+| At least 20 Gbit/s each way at inner MTU 1500 | November 19: sixteen workers per daemon deliver 20.1–20.7 Gbit/s each way in five of five 60 s runs with `offload_frames`, and in four of five without it (the fifth reads 19.90 one way), at 800–863% and 942–996% of a core per daemon, thirty-two QinQ flows at 21 Gbit/s offered ([bench-log.md](#one-report-per-ack-november-19-landed)). Before that: loopback overload check (QinQ, eight workers, sixteen 44-segment GSO flows, 21 Gbit/s requested): 5.49 / 5.70 Gbit/s after the window RTT floor, busiest thread 98%. With sixteen workers per daemon and thirty-two flows: 7.11 / 7.03 Gbit/s, no thread above 75%, limited by receive-socket overflow under the container's 416 KiB buffer ([bench-log.md](#sixteen-workers-per-daemon-november-11-exploratory)). Over a 9000-byte outer path: 10.27 / 13.90 Gbit/s with QinQ and 10.78 / 17.82 with one tag at sixteen workers, 13.36 / 11.77 with QinQ at eight, at 34–45% less CPU per bit ([bench-log.md](#a-9000-byte-outer-path-on-the-loopback-check-november-12)) | November 19: the margin over 20 is one or two percent, as large as this host's own variation, and the acceptance profile was frozen at this run's settings on November 27 (design section 16). It takes sixteen workers per daemon, eight to ten cores of them busy. Earlier: at a 1500-byte outer path the per-bit cost must roughly halve; a 9000-byte path halves it but no thread then saturates, and reordering and overflows rise. One left worker does two jobs: it reads every L→R frame from the TAP (QinQ input all lands on one queue) and receives the R→L lanes it owns. L→R senders idle for its input; its socket overflows and R→L loses packets, so BBR cuts. More receive buffers move capacity from L→R to R→L (+11% total, L→R −14%); letting tun spread reads costs 23% more CPU per bit ([bench-log.md](#receive-buffers-for-a-busy-reader-november-11)). Next: keep receive work off the TAP reader, or split TAP reading inside the daemon. |
+| Goodput must plateau under excess traffic | November 19, `1f28d42`: on the decision workload every 5G total is 0.8–2.0 Gbit/s above its 2G total; sixteen flows deliver 1.92–1.96 Gbit/s each way at 2G offered and 2.16–2.73 at 5G, four flows 1.70–1.95 and 2.32–2.90 ([bench-log.md](#the-decision-workload-on-the-current-build-november-19)). Earlier: decision workload (four workers, 4.5 ms), `3178088`: sixteen flows deliver 1.62 / 1.64 Gbit/s at 2G offered and 2.03 / 1.58 at 5G; four flows 1.31 / 1.73 and 0.92 / 1.38 ([bench-log.md](#decision-workload-baseline-november-12-evening)). With the read margin (`3b9e86f`) every 5G total matches or exceeds its 2G total: four flows 1.21 / 2.07 at 5G, sixteen 2.03 / 1.77 ([bench-log.md](#owners-refusing-each-other-a-read-margin-landed)). Workers run at 77–99% of a core | Lossy four-flow L→R still falls 10% from 2G to 5G, and overloaded p99 delay rose with the extra delivery. Per-frame CPU cost; the single-flow transmit worker spends about 6 µs per 1522-byte frame on the remote host, a quarter of it in `sendmmsg`. |
+| TCP through the tunnel | Loopback, eight workers, eight iperf3 streams each way: 9.2–9.9 Gbit/s in total at about 1 core per Gbit/s, about 1% of segments retransmitted ([bench-log.md](#tap-queue-length-and-overload-delay)). November 26, across the real path: one iperf3 stream each way gets 2.3–2.4 Gbit/s, four 2.8–3.0 and sixteen 2.5–3.1, both directions at once, where direct TCP toward the lossy direction gets 0.40 with one stream and 1.60 with four ([bench-log.md](#tcp-through-the-tunnel-across-the-real-path-november-26)) | Losses come from receive-socket overflows under the container's 416 KiB buffers; the daemon cannot raise them without `CAP_NET_ADMIN`. On the real path sixteen streams each way retransmit ten to twenty times as much as four for no more delivery, unexamined. |
+| Small-frame overload must remain efficient | November 20, with offload frames on by default: untagged 64-byte frames, sixteen flows, unlimited: 11.8–12.8 / 13.2 M frames/s with eight workers and 12.6–12.7 / 13.6–14.1 M with sixteen, at 0.44–0.57 cores per M frames/s, and the 40M rows arrive complete ([bench-log.md](#offload-frames-and-lane-rotation-on-by-default-november-20-landed)). November 19, `1f28d42`, without them: 3.24–3.35 / 4.15–4.32 M frames/s with eight workers and 7.50–8.52 / 5.62–6.42 M with sixteen, at 1.6–1.8 cores per M frames/s ([bench-log.md](#small-frame-rows-on-the-current-build-november-19)). November 12: untagged 64-byte frames, sixteen flows: 3.24–3.43 / 3.27–3.48 M frames/s unlimited with eight workers and 4.23–4.53 / 4.16–4.57 M with sixteen, against 5.87 / 5.74 M for the pre-recovery build; QinQ 128-byte frames 2.18–2.31 / 3.32–3.53 M; 1.85–1.95 cores per M frames/s against 1.28–1.33 ([bench-log.md](#small-frame-rows-at-the-current-build-november-12)) | About 45% more CPU per frame since recovery and BBR, spread across transmit bookkeeping with no single large target; four candidates cut 0–3% at overload, and the expiry heap landed at −4.2% CPU per frame offer-limited ([bench-log.md](#where-the-small-frame-cost-comes-from-november-12)). One to one and a half of eight workers per daemon idle because tun's queue hash leaves them no transmit work; balanced lanes do not change this. High ingress loss persists; mixed traffic and non-coalescible frames remain unverified. |
 | VLAN-heavy deployment | Single- and double-tag output coalescing works. Earlier pre-recovery sixty-second QinQ points have zero reordering; one earlier refill point has thirteen reordered frames (0.0003125%). Single-tag unlimited traffic reports 32–36%. SRv6 reaches 5.24 / 5.98 Gbit/s unlimited | QinQ remains asymmetric. Single-tag lane migration/reordering remains a concern. SRv6 does not show a general throughput gain from compact storage. TCP input and output offloads improve matched TCP sweeps; single-stream output coalescing reaches 2.01 / 2.26 Gbit/s, still below the deployment target. |
 | Establish the CPU-limited forwarding ceiling | Process/thread CPU, source reads, TAP writes, overflow and queue counters are recorded. A sampled profile found retained foreign buffers starving a reader while owners held free buffers | No theoretical or measured zero-loss CPU ceiling is established. Socket placement, scheduling, kernel cost and inner-generator limits remain separate variables. |
 | Prevent split-count amplification of outer loss | A release runtime regression loses each direction's original frame prefix and first repair, delivers via the second repair, then replays the original without duplicate TAP delivery or hot allocations | Sustained independent/burst loss and the real-path target remain unverified. A frame can still expire or exhaust its two-repair allowance. |
-| Use larger confirmed path MTUs | Discovery runs up to 8952-byte UDP payloads. Linux 6.8 and 7.0 tests cover PTB, silent filters, shared sessions, external TAP moves/renames, and reconnect. The both-kernel routed tests confirm 9000→1500→1280→9000 without outer fragments | Loopback throughput at an 8952-byte limit is measured: the 21G total rises 70–126%; on the routed decision workload at 5G delivery rises 50–56% at 36% less CPU per bit ([BENCH.md](#a-9000-byte-outer-path-on-the-loopback-check-november-12)). Real-path throughput at larger MTUs remains open. DATA-quoted PTB validation now has targeted kernel coverage. |
-| At least 5 Gbit/s over routed IPv6 10G-EPON, RTT 4.5–7.5 ms, with nonzero loss | November 19: sixteen workers per daemon and thirty-two GSO flows deliver 5.4–5.8 Gbit/s each way at 6 Gbit/s offered over the local routed path with 1% loss, at 4.5 and at 7.5 ms, and 5.7–5.9 with `loss_threshold_permille = 100`, losing 0.2–2.9% of frames ([BENCH.md](#frame-slots-that-follow-the-memory-limit-november-19-landed)). November 20: with the path emulated by a relay on other cores, four workers and sixteen GSO flows deliver 5.11–5.56 Gbit/s each way at 7.5 ms and 5.51–5.91 at 4.5 ms in ten 60 s runs of ten at 6 offered and 1% loss, and two workers deliver 2.5–2.7 ([BENCH.md](#the-lossy-path-through-a-relay-november-20-landed)). November 25, the first runs across a real path of the target network (MTU 1500, 7.0–8.2 ms, 0.01–0.02% loss) between two shared container hosts: four workers deliver 4.0 Gbit/s one way with nothing missing and 3.6–4.7 at 5 offered, eight deliver 5.46, and the other direction stays at 1.1–1.5 behind one host's 416 KiB receive sockets ([BENCH.md](#across-a-real-access-path-november-25)). November 26, with that host's buffers raised and both hosts on macvlan: four workers deliver 5.49 Gbit/s one way at 6 offered, and the other way stays at 1.4–1.9 because the receiving machine's card puts every lane on one receive queue, which limits plain UDP the same way ([BENCH.md](#the-real-path-after-the-hosts-changes-november-26)). With the card set to hash UDP by ports later that day, that direction carries 2.5–2.9, where its path gives 4.3 of plain UDP at best; and three quarters of both daemons' CPU on these hosts is kernel time per datagram ([BENCH.md](#the-real-path-with-udp-hashed-by-ports-and-where-its-cpu-goes-november-26)). Four workers deliver about 2.5 Gbit/s each way of bridged individual frames at 5 Gbit/s offered, CPU-bound. Earlier: One flow at 7.5 ms with 0.5–1% random loss: about 1.0 Gbit/s per direction locally with hash lanes and the default queue-checked loss tolerance (0.91–1.05 at 1G and 5G offered on `424f4f8`, busiest thread 76–98%, [results](benches/lossy-one-flow-424f4f8.json)), 1.5–2.0 with the old per-reader balanced-lane tables only because the flow kept changing lanes, which the shared flow table ends (0.7–0.9 since November 13, [BENCH.md](#a-control-lane-for-acks-november-13)); 1.6 Gbit/s on the remote host, where a limit downstream of the sender caps it. November 16: with `stripe_flows` on, one UDP flow delivers 2.1–2.4 Gbit/s per direction at 0.5–1% loss against 1.1–1.2 without ([BENCH.md](#striping-one-flow-across-transmit-workers-november-15)); sixteen flows at 2 Gbit/s each way on a 4.5 ms path with 1% loss lose 0.01–0.05% of their frames since the queue check uses each round's smallest RTT sample, where they lost about 1% ([BENCH.md](#where-the-lossy-point-loses-its-frames-november-16)). At 5% loss draft 07 delivers under 10 Mbit/s of a 5G offer; `loss_threshold_permille = 100` raises that to about 0.45 Gbit/s ([BENCH.md](#a-configurable-loss-threshold-for-random-loss-november-12)) | One transmit worker caps one flow near 1 Gbit/s here even without loss, a third of it the kernel's software send path and a quarter userspace, so the gate needs striping with a receive reorder stage, a larger outer MTU or segmenting hardware ([BENCH.md](#what-holds-one-flow-near-1-gbits-november-13); ROADMAP decision 7). Striping is built but off by default: the worker that reads the flow and writes its reverse direction then limits it near 2.2 Gbit/s, and it is unmeasured for TCP, which needs a host with full receive buffers and four workers per daemon. Also open: the 5% rows (still under a tenth of the offer; FEC or a different response), and CPU per delivered bit: 46% of a fast core per Gbit/s to send and 31% to receive on the real path, too much for a box with four slow cores unless its card segments and coalesces UDP. |
+| Use larger confirmed path MTUs | Discovery runs up to 8952-byte UDP payloads. Linux 6.8 and 7.0 tests cover PTB, silent filters, shared sessions, external TAP moves/renames, and reconnect. The both-kernel routed tests confirm 9000→1500→1280→9000 without outer fragments | Loopback throughput at an 8952-byte limit is measured: the 21G total rises 70–126%; on the routed decision workload at 5G delivery rises 50–56% at 36% less CPU per bit ([bench-log.md](#a-9000-byte-outer-path-on-the-loopback-check-november-12)). Real-path throughput at larger MTUs remains open. DATA-quoted PTB validation now has targeted kernel coverage. |
+| At least 5 Gbit/s over routed IPv6 10G-EPON, RTT 4.5–7.5 ms, with nonzero loss | November 19: sixteen workers per daemon and thirty-two GSO flows deliver 5.4–5.8 Gbit/s each way at 6 Gbit/s offered over the local routed path with 1% loss, at 4.5 and at 7.5 ms, and 5.7–5.9 with `loss_threshold_permille = 100`, losing 0.2–2.9% of frames ([bench-log.md](#frame-slots-that-follow-the-memory-limit-november-19-landed)). November 20: with the path emulated by a relay on other cores, four workers and sixteen GSO flows deliver 5.11–5.56 Gbit/s each way at 7.5 ms and 5.51–5.91 at 4.5 ms in ten 60 s runs of ten at 6 offered and 1% loss, and two workers deliver 2.5–2.7 ([bench-log.md](#the-lossy-path-through-a-relay-november-20-landed)). November 25, the first runs across a real path of the target network (MTU 1500, 7.0–8.2 ms, 0.01–0.02% loss) between two shared container hosts: four workers deliver 4.0 Gbit/s one way with nothing missing and 3.6–4.7 at 5 offered, eight deliver 5.46, and the other direction stays at 1.1–1.5 behind one host's 416 KiB receive sockets ([bench-log.md](#across-a-real-access-path-november-25)). November 26, with that host's buffers raised and both hosts on macvlan: four workers deliver 5.49 Gbit/s one way at 6 offered, and the other way stays at 1.4–1.9 because the receiving machine's card puts every lane on one receive queue, which limits plain UDP the same way ([bench-log.md](#the-real-path-after-the-hosts-changes-november-26)). With the card set to hash UDP by ports later that day, that direction carries 2.5–2.9, where its path gives 4.3 of plain UDP at best; and three quarters of both daemons' CPU on these hosts is kernel time per datagram ([bench-log.md](#the-real-path-with-udp-hashed-by-ports-and-where-its-cpu-goes-november-26)). Four workers deliver about 2.5 Gbit/s each way of bridged individual frames at 5 Gbit/s offered, CPU-bound. Earlier: One flow at 7.5 ms with 0.5–1% random loss: about 1.0 Gbit/s per direction locally with hash lanes and the default queue-checked loss tolerance (0.91–1.05 at 1G and 5G offered on `424f4f8`, busiest thread 76–98%, [results](../../benches/lossy-one-flow-424f4f8.json)), 1.5–2.0 with the old per-reader balanced-lane tables only because the flow kept changing lanes, which the shared flow table ends (0.7–0.9 since November 13, [bench-log.md](#a-control-lane-for-acks-november-13)); 1.6 Gbit/s on the remote host, where a limit downstream of the sender caps it. November 16: with `stripe_flows` on, one UDP flow delivers 2.1–2.4 Gbit/s per direction at 0.5–1% loss against 1.1–1.2 without ([bench-log.md](#striping-one-flow-across-transmit-workers-november-15)); sixteen flows at 2 Gbit/s each way on a 4.5 ms path with 1% loss lose 0.01–0.05% of their frames since the queue check uses each round's smallest RTT sample, where they lost about 1% ([bench-log.md](#where-the-lossy-point-loses-its-frames-november-16)). At 5% loss draft 07 delivers under 10 Mbit/s of a 5G offer; `loss_threshold_permille = 100` raises that to about 0.45 Gbit/s ([bench-log.md](#a-configurable-loss-threshold-for-random-loss-november-12)) | One transmit worker caps one flow near 1 Gbit/s here even without loss, a third of it the kernel's software send path and a quarter userspace, so the gate needs striping with a receive reorder stage, a larger outer MTU or segmenting hardware ([bench-log.md](#what-holds-one-flow-near-1-gbits-november-13); ROADMAP decision 7). Striping is built but off by default: the worker that reads the flow and writes its reverse direction then limits it near 2.2 Gbit/s, and it is unmeasured for TCP, which needs a host with full receive buffers and four workers per daemon. Also open: the 5% rows (still under a tenth of the offer; FEC or a different response), and CPU per delivered bit: 46% of a fast core per Gbit/s to send and 31% to receive on the real path, too much for a box with four slow cores unless its card segments and coalesces UDP. |
 | Coexist with other traffic | Against one TCP CUBIC flow at a 1 Gbit/s, 7.5 ms token-bucket bottleneck: an even share with a one-BDP queue; with a quarter-BDP queue the queue-checked tolerance keeps TCP's share | Several competitors, other buffer depths and other TCP algorithms are unmeasured. |
 
 Unlimited loss remains high. TAP ingress drops, bounded worker queue drops,
@@ -130,11 +130,11 @@ stages. No performance gate is waived.
 
 The loopback overload check (QinQ, eight workers, sixteen 44-segment GSO
 flows, 21 Gbit/s requested) defers 17,000–37,000 ACK sends per daemon with
-balanced lanes ([counts](benches/control-refusals.txt)). Every deferral is a
+balanced lanes ([counts](../../benches/control-refusals.txt)). Every deferral is a
 refusal by lane 0's sent history: control records number from it, and it
 cannot take another number. The socket never refuses, and the control budget
 refuses a handful. A diagnostic that records the history's state at each
-refusal ([patch](benches/control-floor-diagnostic.patch), profile build)
+refusal ([patch](../../benches/control-floor-diagnostic.patch), profile build)
 shows what pins it:
 
 - The span from floor to highest number averages 65,474–65,501 of 65,536.
@@ -161,27 +161,27 @@ lanes more than 3%. All four missed:
 | Change | Balanced 21G total, Gbit/s | Deferrals |
 | --- | --- | --- |
 | None (base, every run below) | 10.45–10.90 | 17,000–36,500 |
-| A: retire as many unsampled entries per ACK as it acknowledged ([patch](benches/retire-after-ack-rejected.patch)) | 10.02–10.04 | 32,000–54,000 |
-| A + B: also service a lane with retirement due while ACKs wait ([patch](benches/retire-after-ack-and-due-rejected.patch)) | 9.88–10.18 (hash lanes 9.62–10.17 against 12.05–12.39) | 4,000–84,000 |
-| C: leave ACK report entries the owner ignores out of the report ([patch](benches/ack-report-skip-noop-rejected.patch)) | 10.63–11.11 | 26,000–40,000 |
-| D: one retire report after each ACK while retirement is due ([patch](benches/retire-turn-rejected.patch)) | 10.90–10.98 | 29,000–35,000 |
+| A: retire as many unsampled entries per ACK as it acknowledged ([patch](../../benches/retire-after-ack-rejected.patch)) | 10.02–10.04 | 32,000–54,000 |
+| A + B: also service a lane with retirement due while ACKs wait ([patch](../../benches/retire-after-ack-and-due-rejected.patch)) | 9.88–10.18 (hash lanes 9.62–10.17 against 12.05–12.39) | 4,000–84,000 |
+| C: leave ACK report entries the owner ignores out of the report ([patch](../../benches/ack-report-skip-noop-rejected.patch)) | 10.63–11.11 | 26,000–40,000 |
+| D: one retire report after each ACK while retirement is due ([patch](../../benches/retire-turn-rejected.patch)) | 10.90–10.98 | 29,000–35,000 |
 
-Results: [A, B](benches/loopback-retire-after-ack-rejected.json),
-[C](benches/loopback-ack-report-skip-noop-rejected.json),
-[D](benches/loopback-retire-turn-rejected.json); two passes each, arms in
+Results: [A, B](../../benches/loopback-retire-after-ack-rejected.json),
+[C](../../benches/loopback-ack-report-skip-noop-rejected.json),
+[D](../../benches/loopback-retire-turn-rejected.json); two passes each, arms in
 order then reversed, one container per change.
 
 Control records need numbers that data cannot pin. The wire requires every
 non-handshake packet to carry a lane and a nonzero number, and an ACK
 covering a number the history never recorded is rejected as unsent, so ACKs
 cannot skip the history. Keeping data off lane 0 needs neither change. An
-exploratory build ([patch](benches/control-lane-zero-exploratory.patch),
-[results](benches/loopback-control-lane-zero-exploratory.json)), stated
+exploratory build ([patch](../../benches/control-lane-zero-exploratory.patch),
+[results](../../benches/loopback-control-lane-zero-exploratory.json)), stated
 beforehand as needing deferrals near zero under both policies, hash lanes
 within 3% and balanced lanes 5% above hash lanes, met all three. The landed
 version, `daemon.control_lane`, does the same and stays off by default. Two
 passes in one container, release build
-([results](benches/loopback-control-lane.json)):
+([results](../../benches/loopback-control-lane.json)):
 
 | Arm | 21G total, Gbit/s | Deferrals per daemon |
 | --- | --- | --- |
@@ -199,7 +199,7 @@ to +15%.
 
 On the decision workload (routed 4.5 ms, bridged QinQ frames, four workers
 and four lanes, two repeats in alternating order,
-[results](benches/decision-control-lane.json)) the control lane also removes
+[results](../../benches/decision-control-lane.json)) the control lane also removes
 every deferred ACK send (balanced lanes defer up to 34,000 per daemon there,
 hash lanes up to 7,571), but delivery tells a different story. Totals over
 both directions, Gbit/s, one figure per repeat:
@@ -223,7 +223,7 @@ it. Balanced lanes with the control lane are the only arm that beats hash
 lanes on both workloads: by 11–29% on the loopback check and by 3–32% here.
 
 One flow at 7.5 ms with 1% random loss (four workers, two passes in reverse
-order, [results](benches/lossy-one-flow-control-lane.json)) loses nothing
+order, [results](../../benches/lossy-one-flow-control-lane.json)) loses nothing
 to the control lane. At 5G offered, hash lanes deliver 0.95–0.96 / 0.97–1.01
 Gbit/s without it and 0.95–0.98 / 0.98–1.00 with it. Balanced lanes deliver
 1.49–1.66 / 1.54–1.68 without it and 1.55–1.75 / 1.69–1.82 with it, striping
@@ -232,14 +232,14 @@ direction, against about 45,000 with hash lanes.
 
 The exploratory flow table shared by all readers
 ([section](#a-flow-table-shared-by-all-readers-exploratory)), rebased onto
-the control lane ([patch](benches/shared-flow-table-control-lane-exploratory.patch)),
+the control lane ([patch](../../benches/shared-flow-table-control-lane-exploratory.patch)),
 was required beforehand to keep balanced lanes' loopback total within 5%.
 One pair cannot show that: 13.41 and 13.60 Gbit/s against 13.12 and 16.86
 with per-reader tables, the 16.86 above every other balanced run today, and
 12.18–12.31 with hash lanes
-([results](benches/loopback-shared-flow-table-control-lane.json)). On the
+([results](../../benches/loopback-shared-flow-table-control-lane.json)). On the
 four-flow decision points (two repeats,
-[results](benches/decision-shared-flow-table-control-lane.json)) delivery is
+[results](../../benches/decision-shared-flow-table-control-lane.json)) delivery is
 level, 3.43–4.09 Gbit/s in total against 3.35–4.22 with per-reader tables,
 and the reordering bursts are gone. Per-reader tables reorder 289,000–1.4
 million frames per direction in three of eight runs as flows change readers.
@@ -255,10 +255,10 @@ worst four-flow reordering tenfold, and to keep decision-workload delivery
 level, all with balanced lanes and the control lane. It met all three:
 
 - Loopback check, three pairs in alternating order
-  ([results](benches/loopback-shared-flow-table.json)): 13.35, 13.94 and
+  ([results](../../benches/loopback-shared-flow-table.json)): 13.35, 13.94 and
   13.67 Gbit/s at 21G against 13.22, 15.53 and 13.46, a median of +1.6%.
 - Decision workload, every combination, two repeats
-  ([results](benches/decision-shared-flow-table.json)): the worst
+  ([results](../../benches/decision-shared-flow-table.json)): the worst
   reordering falls from 1.03 million frames per direction to 45,000, and
   15 of 16 runs stay under 17,000, while per-reader tables exceed 30,000 in
   15 of 16. Delivery is level or higher at every point (four flows at 5G:
@@ -268,7 +268,7 @@ level, all with balanced lanes and the control lane. It met all three:
 The bar left out the lossy one-flow row, and the shared table changes it.
 One flow at 7.5 ms with 1% loss, both switches on, two passes against hash
 lanes in one container
-([results](benches/lossy-one-flow-shared-flow-table.json)): at 5G it now
+([results](../../benches/lossy-one-flow-shared-flow-table.json)): at 5G it now
 delivers 0.78–0.93 / 0.68–0.92 Gbit/s with 34,000–52,000 reordered frames,
 against 0.84–0.91 / 0.92–0.96 with hash lanes. Per-reader tables had
 delivered 1.55–1.75 / 1.69–1.82, with 1.7–2.0 million reordered frames. That
@@ -286,7 +286,7 @@ Targets include low-power boxes such as the R86S (four cores at about
 frame, not this host's throughput. An offer-limited run in the loopback
 shape (QinQ 1522-byte frames, sixteen flows at 250 Mbit/s each way, eight
 workers, default settings, profile build with the transmit and permit split,
-[counts](benches/frame-cost-baseline.txt)) costs each daemon about 7,000
+[counts](../../benches/frame-cost-baseline.txt)) costs each daemon about 7,000
 busy cycles per frame event, a frame sent or received. Hash lanes cost 4%
 less. Each loop turn handles about six frame events, so fixed per-turn work
 is not the problem. Per frame event, left daemon:
@@ -320,13 +320,13 @@ cannot get there. Three structural changes can:
 
 Two quick candidates were measured on the way and rejected. Skipping
 zero-timeout polls within 20 µs of an empty one
-([patch](benches/poll-gap-rejected.patch),
-[results](benches/small-frames-poll-gap-rejected.json)) was lower in only
+([patch](../../benches/poll-gap-rejected.patch),
+[results](../../benches/small-frames-poll-gap-rejected.json)) was lower in only
 3 of 8 pairs at a median of +0.2%, against an A/A run at 4 of 8 and −0.5%.
 Waking a sleeping reader only for buffer returns would save about 2% of one
 worker: returns alone cause 21% of the wakes on one side and almost none on
-the other ([counts](benches/one-flow-offer-limited-profile.txt),
-[diagnostic](benches/notify-kind-diagnostic.patch)).
+the other ([counts](../../benches/one-flow-offer-limited-profile.txt),
+[diagnostic](../../benches/notify-kind-diagnostic.patch)).
 
 ## Coverage planes that stay idle without loss (November 13, landed)
 
@@ -352,9 +352,9 @@ better against HEAD and an A/A copy that does not:
 
 | Run | Arm | Rounds lower | Median |
 | --- | --- | --- | --- |
-| [First](benches/full-size-coverage-planes.json) | Planes with compact reassembly sequences, against HEAD | 6 of 6 | −6.3% |
+| [First](../../benches/full-size-coverage-planes.json) | Planes with compact reassembly sequences, against HEAD | 6 of 6 | −6.3% |
 | First | HEAD copy, against HEAD | 3 of 6 | −0.2% |
-| [Second](benches/full-size-coverage-planes-2.json) | Planes alone, against HEAD | 6 of 6 | −5.2% |
+| [Second](../../benches/full-size-coverage-planes-2.json) | Planes alone, against HEAD | 6 of 6 | −5.2% |
 | Second | Planes alone, against the HEAD copy | 6 of 6 | −2.6% |
 | Second | HEAD copy, against HEAD | 6 of 6 | −2.2% |
 
@@ -364,14 +364,14 @@ lower in every round. Taken together the change saves about 3–6% of CPU per
 delivered bit.
 
 The compact reassembly sequences in the first arm
-([patch](benches/reassembly-compact-sequences-rejected.patch)) move each
+([patch](../../benches/reassembly-compact-sequences-rejected.patch)) move each
 receive slot's frame sequence out of its 9 KiB slot into one array, so the
 scan that runs whenever the frame window advances reads 512 bytes instead of
-64 slot headers. A profile ([diagnostic](benches/profile-receive-split-diagnostic.patch))
+64 slot headers. A profile ([diagnostic](../../benches/profile-receive-split-diagnostic.patch))
 puts receive admission's first pass at about 640 cycles per datagram before
 and 445 after, but alone the change was lower in only 3 of 6 rounds at a
 median of −0.7% here, and 5 of 8 pairs at −0.6% on the small-frame point
-([results](benches/small-frames-compact-sequences-rejected.json)), so it was
+([results](../../benches/small-frames-compact-sequences-rejected.json)), so it was
 rejected alone. It later landed inside a larger receive-admission change
 ([below](#receive-admission-without-slot-scans-november-13-landed)).
 
@@ -383,16 +383,16 @@ Gbit/s on the full-size efficiency point by 8.8% against the morning's
 `a665423`, lower in five of six rounds; the sixth `bf04810` round lost 7.9%
 of its frames and is not comparable. Against a byte copy of `a665423` the
 change is −8.2%, and the copy against `a665423` itself +0.2%
-([results](benches/full-size-cumulative-bf04810.json)). That is about 600
+([results](../../benches/full-size-cumulative-bf04810.json)). That is about 600
 of the roughly 4,400 cycles per frame event the 20 Gbit/s budget still
-needs removed ([design 13.1](initial-design.md)); the remaining cuts are
+needs removed ([design 13.1](../initial-design.md)); the remaining cuts are
 structural.
 
 The remote Linux 7.0 test host serves as the second reference for kernel
 costs, at the user's choice, until an R86S-class box is available. The same
 shape there (Xeon Platinum 8259CL, 8 vCPUs, two workers per daemon,
 sixteen flows at 1 Gbit/s each way, offer-limited,
-[counts](benches/frame-cost-remote.txt)) costs 6,174 and 5,924 busy cycles
+[counts](../../benches/frame-cost-remote.txt)) costs 6,174 and 5,924 busy cycles
 per frame event, close to this host. The kernel side is again about half
 (sends 1,240, TAP writes about 1,200, socket reads 620, TAP reads 360,
 control sends 340), but wakes, polls and timers fall from about 880 to about
@@ -405,7 +405,7 @@ namespaces, so real NIC offloads remain unmeasured.
 Profiling the same offered bit rate with 1522-byte and with 128-byte frames
 separates costs that scale with frames from those that scale with
 datagrams, since small frames pack about eleven to a datagram
-([counts](benches/frame-vs-datagram-cost.txt)). The left daemon spends
+([counts](../../benches/frame-vs-datagram-cost.txt)). The left daemon spends
 23.1 billion busy cycles on 3.40 million frame events and 3.86 million
 datagram events with 1522-byte frames, and 144.3 billion on 60.6 million
 frame events and 6.87 million datagram events with 128-byte frames. Solving
@@ -424,11 +424,11 @@ inline per sent packet, which covers nearly every full-size packet, instead
 of linking journal nodes into packet and frame lists; packets with more
 pieces kept the journal. A slot generation, bumped when cleanup frees a
 frame slot, let stale inline pieces be skipped without pinning the slot
-([patch](benches/inline-packet-pieces-rejected.patch)). Stated beforehand
+([patch](../../benches/inline-packet-pieces-rejected.patch)). Stated beforehand
 with the usual bar (five of six rounds lower than HEAD and its copy, median
 −1% or better against the copy), it was lower in 3 of 6 rounds against HEAD
 at −0.2% and 4 of 6 against the copy at −0.5%
-([results](benches/full-size-inline-packet-pieces-rejected.json)); clean
+([results](../../benches/full-size-inline-packet-pieces-rejected.json)); clean
 rounds sit within 1% of each other. The journal's linking is not where
 staging and reservation spend their cycles, and the change would also have
 cost about 15 MB of reserved memory at eight workers, pushing the
@@ -440,7 +440,7 @@ section 6) is the next cut rather than further per-packet records.
 ## Receive admission without slot scans (November 13, landed)
 
 A split of receive admission
-([diagnostic](benches/profile-receive-split-diagnostic.patch), profile
+([diagnostic](../../benches/profile-receive-split-diagnostic.patch), profile
 build, offer-limited full-size point) put its first pass at about 640 cycles
 per received datagram for one or two DATA records. Two costs dominated:
 whenever the frame window advanced, which is nearly every datagram once
@@ -453,7 +453,7 @@ visit only occupied slots, and keeps the reservation array on the lane.
 
 Stated beforehand as needing five of six rounds lower than HEAD and its A/A
 copy with a median of −1% or better against the copy, on the full-size
-efficiency point ([results](benches/full-size-receive-admission.json)):
+efficiency point ([results](../../benches/full-size-receive-admission.json)):
 lower in 6 of 6 rounds against both, −2.2% against HEAD and −3.1% against
 the copy (one HEAD round lost 5% of frames); HEAD against its copy 3 of 6 at
 ±0.1%. A new test checks that a window advance releases exactly the
@@ -461,10 +461,10 @@ incomplete frames it passes.
 
 A follow-up left each reassembly frame's byte-coverage bitmap unbuilt until
 its first out-of-order piece, since in-order pieces are fully described by
-the prefix length ([patch](benches/reassembly-lazy-coverage-rejected.patch)).
+the prefix length ([patch](../../benches/reassembly-lazy-coverage-rejected.patch)).
 Stated beforehand with the same bar, it was lower than HEAD in 6 of 6
 rounds at −1.0% but lower than HEAD's copy in only 4 of 6 at −1.2%
-([results](benches/full-size-reassembly-lazy-coverage-rejected.json)), so it
+([results](../../benches/full-size-reassembly-lazy-coverage-rejected.json)), so it
 is rejected.
 
 ## One pass to validate and reserve DATA pieces (November 13, landed)
@@ -476,7 +476,7 @@ packet's pieces, failure rolls back the packets already reserved as before,
 and the piece array is kept between packets. Stated beforehand as needing
 five of six rounds lower than both HEAD and its A/A copy with a median of
 −1% or better against the copy, on the full-size efficiency point
-([results](benches/full-size-reserve-pass.json)): lower in 6 of 6 rounds
+([results](../../benches/full-size-reserve-pass.json)): lower in 6 of 6 rounds
 against both, −1.6% against HEAD and −2.5% against the copy, two of whose
 runs lost 0.8–2.2% of frames. HEAD against its copy: 3 of 6, −0.9%.
 
@@ -494,13 +494,13 @@ full-size efficiency point.
 
 The first build failed it: above the copy in 6 of 6 rounds at +1.6%, with
 HEAD against its copy at +0.7%
-([results](benches/full-size-offload-receive-first.json)). It called the
+([results](../../benches/full-size-offload-receive-first.json)). It called the
 lane's `front()`, which also checks expiry, before every TAP write batch to
 look for an offload frame, and computed every new frame's slot span with a
 division. With both skipped when the connection did not negotiate offload
 frames, the second build sat at +0.7% against the copy and +0.5% against
 HEAD, above both in 2 of 6 rounds, with HEAD against its copy again at
-+0.7% ([results](benches/full-size-offload-receive.json)). It passes, but
++0.7% ([results](../../benches/full-size-offload-receive.json)). It passes, but
 a cost of about half a percent stays within this noise and cannot be ruled
 out.
 
@@ -519,7 +519,7 @@ to be lower than the same build with it off in five of six rounds, with a
 median of −5% or better.
 
 The first build sent each super-frame whole, up to 64,828 bytes in one
-frame ([results](benches/full-size-offload-whole-frames.json)). It was
+frame ([results](../../benches/full-size-offload-whole-frames.json)). It was
 lower than the same build switched off in 6 of 6 rounds at −23.1%, but one
 round lost 19% of frames and another 0.4%. The receiving daemons logged
 187,145 and 16,848 datagrams refused for want of reassembly slots in that
@@ -537,7 +537,7 @@ headers and its own pseudo-header checksum seed. Its first benchmark build
 stopped a daemon within seconds: a one-segment run, ten bytes longer than
 the segment it replaced, broke the unsent-byte count. A named-error build
 found it, and the kernel test now sends 13-segment super-frames to cover
-it. Results ([results](benches/full-size-offload-runs.json)):
+it. Results ([results](../../benches/full-size-offload-runs.json)):
 
 | Arm | Rounds lower | Median |
 | --- | --- | --- |
@@ -555,7 +555,7 @@ saving.
 Longer runs were tried next, built with only the slot count changed and
 judged against the landed two-slot runs, all switched on: a change needed
 five of six rounds lower, a median of −2% or better, no refused datagrams
-and no more lost frames ([results](benches/full-size-offload-run-length.json)).
+and no more lost frames ([results](../../benches/full-size-offload-run-length.json)).
 Three-slot runs (18 segments) were lower in 6 of 6 rounds at −2.3%, but
 refused 315 datagrams in two rounds and lost up to 0.125% of frames. Four-slot
 runs (24 segments, two per super-frame) were lower in 6 of 6 at −7.7%, with
@@ -564,7 +564,7 @@ nothing refused or lost.
 That point has almost no loss, and whole super-frames had also looked fine
 in five of six rounds, so the same arms then ran on a routed path with 4.5 ms
 of round-trip delay and 1% random loss, at 125 Mbit/s per flow each way
-([results](benches/offload-lossy-path.json)). Every arm refused datagrams
+([results](../../benches/offload-lossy-path.json)). Every arm refused datagrams
 there, ordinary frames included (34,000–95,000 per daemon), which makes
 receive capacity a limit on lossy paths in its own right. Offload frames make
 it worse: a lost datagram keeps a whole run waiting for repair, not one
@@ -584,7 +584,7 @@ lose more frames than ordinary frames under loss, which is why
 
 Design section 13.1, item 2, leaves a DATA piece in its receive buffer and
 writes the frame to the TAP by gathering its pieces
-([patch](benches/receive-without-copy-rejected.patch), the last of four
+([patch](../../benches/receive-without-copy-rejected.patch), the last of four
 builds). The bar stated beforehand was the usual one: five of six rounds lower
 than HEAD and its A/A copy, median −1% or better against the copy, on the
 full-size efficiency point with offload frames off. Every build lost 15–20%
@@ -602,13 +602,13 @@ frames to 5:
 Build 3 fixed one real cause. With 1522-byte frames packed tail to head, a
 frame's first piece can be any size, and the coalescing writer needs the
 headers in its first range; about 18% of frames were written alone and split
-their batches ([results](benches/full-size-receive-without-copy-rejected.json)).
+their batches ([results](../../benches/full-size-receive-without-copy-rejected.json)).
 A diagnostic build that copied every kept piece where build 3 wrote it
 restored normal batches and cost only +3.5%
-([results](benches/full-size-receive-without-copy-diagnostic.json)). So written
+([results](../../benches/full-size-receive-without-copy-diagnostic.json)). So written
 references, not their timing, break batching: build 4 moved the writes to
 the normal TAP flush and still cost +15.6%
-([results](benches/full-size-receive-without-copy-deferred-rejected.json)),
+([results](../../benches/full-size-receive-without-copy-deferred-rejected.json)),
 although a unit test shows split frames of one flow coalescing at every split
 tried. The cause is not found; receive keeps its copy. The +3.5% of the
 diagnostic build is the bookkeeping a working version would have to beat.
@@ -631,7 +631,7 @@ meaningful only within their connection.
 Stated beforehand: fewer frames lost in five of six rounds on the lossy
 path, and no regression on the full-size efficiency point (median no more
 than 1% above HEAD's copy). Lossy path
-([results](benches/lossy-path-frame-abandon.json)):
+([results](../../benches/lossy-path-frame-abandon.json)):
 
 | | Frames lost | Gbit/s delivered | Refused datagrams | Incomplete expiries |
 | --- | --- | --- | --- | --- |
@@ -640,7 +640,7 @@ than 1% above HEAD's copy). Lossy path
 
 Loss fell in 6 of 6 rounds, and CPU per delivered bit fell 2.9% at the
 median; each daemon announced 130,000–260,000 frames a run. On the
-full-size efficiency point ([results](benches/full-size-frame-abandon.json))
+full-size efficiency point ([results](../../benches/full-size-frame-abandon.json))
 it was lower than HEAD's copy in 4 of 6 rounds at −1.1%, with HEAD against
 its copy at +0.4%, and lost the fewest frames of the three arms.
 
@@ -671,8 +671,8 @@ clears a flag and goes back to the timer for good.
 
 Stated beforehand: the usual efficiency bar on the full-size point. Six
 rounds were borderline, so twelve were pooled
-([first six](benches/full-size-epoll-pwait2-1.json),
-[second six](benches/full-size-epoll-pwait2-2.json)). CPU per delivered
+([first six](../../benches/full-size-epoll-pwait2-1.json),
+[second six](../../benches/full-size-epoll-pwait2-2.json)). CPU per delivered
 bit was lower than both HEAD and its copy in 10 of 12 rounds, at −1.3%
 against the copy and −2.7% against HEAD at the median; HEAD itself ran
 +0.9% against its copy.
@@ -689,7 +689,7 @@ section has the cause and the fix.
 A recheck of offload frames on the routed 4.5 ms path with 1% loss found
 the ordinary arm losing 10–20% of frames, against 1–6% when FRAME_ABANDON
 landed. A rotating comparison of c552ed4 with d0a4c5e on that path
-([results](benches/lossy-path-epoll-pwait2.json)) put the regression on
+([results](../../benches/lossy-path-epoll-pwait2.json)) put the regression on
 the epoll_pwait2 commit:
 
 | | Frames lost, worse direction | Gbit/s delivered |
@@ -706,14 +706,14 @@ to 1 ns with `prctl(PR_SET_TIMERSLACK)`, the least the kernel accepts.
 Stated beforehand: frames lost on the lossy path back at c552ed4's level
 (median worse-direction loss no more than a point above it), and the
 full-size efficiency bar still met against c552ed4. Lossy path
-([results](benches/lossy-path-timer-slack.json)):
+([results](../../benches/lossy-path-timer-slack.json)):
 
 | | Frames lost, worse direction | Median | Gbit/s delivered |
 | --- | --- | --- | --- |
 | c552ed4 | 2.7–5.9% | 4.5% | 3.77–3.87 |
 | Timer slack 1 ns | 0.5–4.9% | 2.4% | 3.75–3.93 |
 
-On the full-size point ([results](benches/full-size-timer-slack.json)),
+On the full-size point ([results](../../benches/full-size-timer-slack.json)),
 CPU per delivered bit was lower than c552ed4 and its copy in 5 of 6
 rounds, at −1.5% against the copy at the median (−2.1% against c552ed4,
 whose copy ran +0.1% against it), so the tighter wakeups kept the saving.
@@ -731,10 +731,10 @@ plane bit set now keeps such ACKs as a prefix length and touches no
 plane; any other ACK, or a loss, first writes the prefix into `high`.
 
 Stated beforehand: the usual efficiency bar on the full-size point
-([results](benches/full-size-ack-prefix.json)). CPU per delivered bit
+([results](../../benches/full-size-ack-prefix.json)). CPU per delivered bit
 was lower than HEAD's copy in 6 of 6 rounds at −3.8% at the median, and
 lower than both HEAD and the copy in 5 of 6; HEAD ran −0.7% against its
-copy. On the lossy path ([results](benches/lossy-path-ack-prefix.json)),
+copy. On the lossy path ([results](../../benches/lossy-path-ack-prefix.json)),
 frames lost in the worse direction were 1.2–3.9% (median 2.4%) against
 HEAD's 1.0–5.3% (median 3.6%), at the same delivered rate.
 
@@ -744,11 +744,11 @@ Receive slots already copy in-order pieces in bulk, but still wrote each
 piece's coverage bits and cleared the frame's coverage words when a slot
 started a frame. The candidate skipped both while a frame had only an
 in-order prefix and rebuilt the words from the prefix at the first
-out-of-order piece ([patch](benches/rx-coverage-prefix-rejected.patch)).
+out-of-order piece ([patch](../../benches/rx-coverage-prefix-rejected.patch)).
 Six rounds were borderline (4 of 6 lower than both HEAD and its copy,
 −1.4% at the median), and twelve pooled
-([first six](benches/full-size-rx-coverage-prefix-1.json),
-[second six](benches/full-size-rx-coverage-prefix-2.json)) were lower
+([first six](../../benches/full-size-rx-coverage-prefix-1.json),
+[second six](../../benches/full-size-rx-coverage-prefix-2.json)) were lower
 than both in only 6, at −0.3% against the copy. Unlike the sender's
 read-modify-write of cold plane lines, these were stores into lines the
 slot's own copy keeps warm, so skipping them saved little.
@@ -760,10 +760,10 @@ sender completing each GSO segment's transport checksum, about 205
 cycles per frame event and mostly a cache miss on the payload, and the
 receiver verifying every frame before coalescing, about 110. A
 diagnostic build that skipped both
-([patch](benches/checksum-skip-diagnostic.patch), never to land, since a
+([patch](../../benches/checksum-skip-diagnostic.patch), never to land, since a
 frame written alone would carry a bad checksum) was lower than HEAD's
 copy in 6 of 6 rounds at −3.1% at the median
-([results](benches/full-size-checksum-diagnostic.json)). Doing it
+([results](../../benches/full-size-checksum-diagnostic.json)). Doing it
 properly needs a wire change, which the user approved as decision 9: a
 new optional handshake feature, on by default, and a DATA flag marking a
 frame whose checksum holds only the pseudo-header sum (design section 6).
@@ -771,11 +771,11 @@ The receiver writes such frames with NEEDS_CSUM, coalesced or alone.
 
 Stated beforehand: the usual efficiency bar on the full-size point, and
 no rise in frames lost on the lossy path. Full-size point
-([results](benches/full-size-partial-checksums.json)): lower than both
+([results](../../benches/full-size-partial-checksums.json)): lower than both
 HEAD and its copy in 6 of 6 rounds, −2.5% against the copy at the
 median, with HEAD at +0.5% against its copy. Each daemon sent about
 850,000–1,700,000 partial frames per worker log and completed no
-checksum. Lossy path ([results](benches/lossy-path-partial-checksums.json)):
+checksum. Lossy path ([results](../../benches/lossy-path-partial-checksums.json)):
 frames lost in the worse direction were 0.6–2.8% (median 1.1%) against
 HEAD's 0.5–3.7% (median 1.3%), at the same delivered rate.
 
@@ -788,14 +788,14 @@ only question is cost. Stated beforehand: on the small-frame point, where
 admission is the largest userspace share, the candidate no more than
 0.5% above the previous HEAD's copy at the median. Six rounds came out at
 +0.8% with HEAD at +0.4%; twelve pooled
-([first six](benches/small-frames-striped-acceptance-1.json),
-[second six](benches/small-frames-striped-acceptance-2.json)) put it at
+([first six](../../benches/small-frames-striped-acceptance-1.json),
+[second six](../../benches/small-frames-striped-acceptance-2.json)) put it at
 +0.05%, within the bar.
 
 The receive side of striping then joined the workers behind
 `daemon.stripe_flows`, off by default, which leaves each TAP flush one
 check per lane. Same bar, against the previous step
-([results](benches/small-frames-striped-receive.json)): +0.2% against
+([results](../../benches/small-frames-striped-receive.json)): +0.2% against
 its copy at the median, with that step itself at −1.3% against its copy.
 
 ## Expanding super-frames in runs (November 15, landed)
@@ -813,12 +813,12 @@ per-frame path.
 Stated beforehand: the usual bar on the small-frame point, no more than
 0.5% above HEAD's copy on the full-size point, and no rise in frames lost
 on the lossy path. Small-frame point
-([results](benches/small-frames-segment-runs.json)): lower than both
+([results](../../benches/small-frames-segment-runs.json)): lower than both
 HEAD and its copy in 5 of 6 rounds, −1.9% against the copy at the
 median; HEAD itself was −1.0% against its copy, so the margin over noise
-is thin. Full-size point ([results](benches/full-size-segment-runs.json)):
+is thin. Full-size point ([results](../../benches/full-size-segment-runs.json)):
 −1.0% against the copy, −0.7% against HEAD. Lossy path
-([results](benches/lossy-path-segment-runs.json)): worse-direction loss
+([results](../../benches/lossy-path-segment-runs.json)): worse-direction loss
 at a median of 1.4% against HEAD's 1.2%, within its spread.
 
 ## Freeing retained frames in the ACK pass (November 15, landed)
@@ -834,12 +834,12 @@ takes about 6% of the busy cycles: the usual efficiency bar, with the
 full-size point no more than 0.5% above HEAD's copy at the median and no
 rise in frames lost on the lossy path. Small-frame point, untagged
 64-byte frames at 20 Mbit/s per flow
-([results](benches/small-frames-frame-fast-path.json)): lower than both
+([results](../../benches/small-frames-frame-fast-path.json)): lower than both
 HEAD and its copy in 6 of 6 rounds, −2.8% against the copy at the median,
 with HEAD at −0.9%. Full-size point
-([results](benches/full-size-frame-fast-path.json)): 0.0% against the
+([results](../../benches/full-size-frame-fast-path.json)): 0.0% against the
 copy, HEAD +0.3%. Lossy path
-([results](benches/lossy-path-frame-fast-path.json)): frames lost in the
+([results](../../benches/lossy-path-frame-fast-path.json)): frames lost in the
 worse direction at a median of 1.4% against HEAD's 1.3%, within this
 path's run-to-run spread; the change cannot alter delivery, since it only
 frees frames that the cleanup pass would free a turn later.
@@ -858,13 +858,13 @@ The user chose instead to pursue one hot cache line per frame (design
 section 13.1, November 15 amendment), whose first step moves each frame's
 3.4 KB of coverage planes out of `FrameRecovery`, so the scalars every
 ACK reads pack 40 bytes apart instead of one per page
-([patch](benches/dense-coverage-scalars-rejected.patch)).
+([patch](../../benches/dense-coverage-scalars-rejected.patch)).
 
 Stated beforehand: the usual efficiency bar. Full-size point
-([results](benches/full-size-dense-coverage-scalars.json)): lower than
+([results](../../benches/full-size-dense-coverage-scalars.json)): lower than
 HEAD's copy in 3 of 6 rounds at 0.0%, with HEAD at −0.9% against its
 copy. Small-frame point, untagged 64-byte frames at 20 Mbit/s per flow
-([results](benches/small-frames-dense-coverage-scalars.json)): 4 of 6
+([results](../../benches/small-frames-dense-coverage-scalars.json)): 4 of 6
 rounds lower than the copy at −0.8%, with HEAD at −0.6%. Free frame
 slots are reused last in, first out, so the frames in flight stay cached
 however their state is laid out; the plan is on hold.
@@ -874,8 +874,8 @@ however their state is laid out; the plan is on hold.
 Every released frame waits in the cleanup queue until a later pass checks
 its journal mappings and frees it, about 100 cycles per frame event at
 fef95b5. The candidate freed a frame at release when no packet mapping
-named it any more ([patch](benches/free-unmapped-frames-rejected.patch)).
-On the full-size point ([results](benches/full-size-free-unmapped-frames.json))
+named it any more ([patch](../../benches/free-unmapped-frames-rejected.patch)).
+On the full-size point ([results](../../benches/full-size-free-unmapped-frames.json))
 it was lower than HEAD's copy in 3 of 6 rounds at +0.2%; HEAD itself ran
 −1.4% against its copy, so the queue's second visit costs less than this
 point can resolve.
@@ -913,7 +913,7 @@ refusing frames for 10 ms. That build also crashed the daemon with
 without the 8-byte tag, but a sent or abandoned frame removes its whole
 length; the tag is now charged when the frame is cut.
 
-With both fixes ([results](benches/lossy-one-flow-striping.json)), the
+With both fixes ([results](../../benches/lossy-one-flow-striping.json)), the
 flow stripes within its first second, but the lift is small:
 
 | Loss | balc, L→R / R→L | strc, L→R / R→L | Reordered frames per direction |
@@ -935,15 +935,15 @@ TAP. Neither helped.
 
 - Moving every stripe's writer three workers on, so that stripe 0
   landed on worker 3, the one worker that received no data lane in the
-  first runs ([results](benches/lossy-one-flow-stripe-writer-fixed-exploratory.json)).
+  first runs ([results](../../benches/lossy-one-flow-stripe-writer-fixed-exploratory.json)).
   The kernel picks the queue that QinQ input lands on per run, and in
   this container it was worker 3's: in three of four striped runs one
   direction reached 1.36–1.55 Gbit/s while the other fell to 0.10–0.61.
 - Letting receive owners choose the writer at run time, among workers
   that had not read a TAP in the last 100 ms, and keep that choice
   while the stripe stays active
-  ([patch](benches/stripe-writer-off-tap-readers-rejected.patch),
-  [results](benches/lossy-one-flow-stripe-writer-off-readers-rejected.json)).
+  ([patch](../../benches/stripe-writer-off-tap-readers-rejected.patch),
+  [results](../../benches/lossy-one-flow-stripe-writer-off-readers-rejected.json)).
   Striped runs delivered 0.44–1.45 Gbit/s against 0.75–1.20 without
   striping, with every worker reporting writer drops and out-of-order
   writes, so the writer moved within a run.
@@ -979,7 +979,7 @@ rates strc delivers more than 1.82 Gbit/s in both directions in every
 run and reorders no more than twice the balc arm.
 
 The gap rule alone changed little
-([results](benches/lossy-one-flow-striping-passed-gaps-only.json)): 0.68–
+([results](../../benches/lossy-one-flow-striping-passed-gaps-only.json)): 0.68–
 1.41 Gbit/s striped, 37,000–398,000 frames reordered, and the writer
 still dropped 163,000–190,000 frames per direction. The counters pointed
 at two more faults in the writer, fixed in turn:
@@ -990,7 +990,7 @@ at two more faults in the writer, fixed in turn:
   batches of up to 64, as ordinary frames do, and a blocked TAP leaves
   them queued until it is writable. That gave 1.34–1.84 Gbit/s in both
   directions with no collapse
-  ([results](benches/lossy-one-flow-striping-outbox.json)), about five
+  ([results](../../benches/lossy-one-flow-striping-outbox.json)), about five
   frames per write.
 - The reorder window remembers deliveries for one window below its
   position, and treated any older frame as a repeat. A repaired frame
@@ -1000,7 +1000,7 @@ at two more faults in the writer, fixed in turn:
   frame is now written as late. The window also grew to 1,024 frames,
   since lanes drift further apart than 256.
 
-With all three ([results](benches/lossy-one-flow-striping-late-repairs.json)):
+With all three ([results](../../benches/lossy-one-flow-striping-late-repairs.json)):
 
 | Loss | balc, L→R / R→L | strc, L→R / R→L | Reordered frames per direction |
 | --- | --- | --- | --- |
@@ -1019,7 +1019,7 @@ is the busiest thread at 92–97%, so it now limits the flow.
 
 Choosing the writer away from workers that recently read a TAP was
 tried again on the repaired writer, with the November 15 patch
-([results](benches/lossy-one-flow-stripe-writer-off-readers-2-rejected.json)).
+([results](../../benches/lossy-one-flow-stripe-writer-off-readers-2-rejected.json)).
 It is rejected again: 1.38–1.62 Gbit/s and 440,000–546,000 frames
 reordered. Two things were wrong with the idea.
 
@@ -1046,7 +1046,7 @@ remain. Bar, stated first: more delivery than the base in both directions
 in at least three of four pairs, 10% or more at the median, with no more
 reordering. The comparison ran without the control lane, so that the
 worker reading and writing the flow always owns a data lane
-([results](benches/lossy-one-flow-striping-skip-own-lanes.json)):
+([results](../../benches/lossy-one-flow-striping-skip-own-lanes.json)):
 
 | Loss | Base, L→R / R→L | Skipping own lanes | Reordered frames per direction |
 | --- | --- | --- | --- |
@@ -1060,7 +1060,7 @@ writer falls on. The worker that reads and writes the flow is then the
 busiest at about 92%; the three that transmit run at 62–76%.
 
 The original comparison again with this build (0d128df) and the default
-control lane ([results](benches/lossy-one-flow-striping-final.json)):
+control lane ([results](../../benches/lossy-one-flow-striping-final.json)):
 
 | Loss | balc, L→R / R→L | strc, L→R / R→L | Reordered frames per direction |
 | --- | --- | --- | --- |
@@ -1085,7 +1085,7 @@ generator limits it first. Expectation, stated before the run: strc
 delivers at least 20% more in both directions without outer loss in
 both passes, and no less at 0.5% loss.
 
-Not met ([results](benches/tcp-one-flow-striping.json)); striping does
+Not met ([results](../../benches/tcp-one-flow-striping.json)); striping does
 nothing for this TCP flow:
 
 | Outer loss | balc, L→R / R→L | strc, L→R / R→L | TCP retransmits per direction |
@@ -1116,7 +1116,7 @@ the path itself (2,173,558 packets sent, 2,173,556 received). On the
 remote host, where each receive socket gets its buffer (16 MiB reported),
 the same unstriped TCP flow with two workers per daemon delivered 1.77 /
 2.05 Gbit/s with no frame expired, no repair and no overflow
-([results](benches/tcp-one-flow-remote.json)). There the flow is held by
+([results](../../benches/tcp-one-flow-remote.json)). There the flow is held by
 its transmit worker, at 73% and 92%, with the reading worker at 59–65%,
 and by the 96 and 160 frames that worker refused.
 
@@ -1135,7 +1135,7 @@ lane to deliver counted as the only one, so the writer skipped ahead of
 frames still coming on the others. A lane now stays a member for as long
 as a stripe may idle, one second, and the hold limit covers a lane that
 has stopped. The UDP comparison is unchanged by it
-([results](benches/lossy-one-flow-striping-lane-members.json)): 1.80–
+([results](../../benches/lossy-one-flow-striping-lane-members.json)): 1.80–
 2.17 Gbit/s striped against 0.76–1.06, with 43,000–78,000 frames
 reordered. Its effect on TCP is not verified: in eight more striped TCP
 runs here, striping did not engage once.
@@ -1155,14 +1155,14 @@ delivered bit on the full-size point within A/A noise.
 An exploratory build with 128 whole-frame slots, which doubles receive
 storage, removed every refusal and roughly halved the worse point's loss
 in each round
-([results](benches/lossy-receive-slots-doubled-exploratory.json)). The landed version
+([results](../../benches/lossy-receive-slots-doubled-exploratory.json)). The landed version
 halves the slot instead: 128 slots of 4,544 bytes per lane, in the
 storage the 64 slots used. A frame of a 1500-byte MTU takes one slot, a
 jumbo frame two, and an offload frame up to fifteen; slot and reservation
 masks are `u128`, and the slot index has 256 entries.
 
 Lossy point, three rounds against HEAD in one container
-([results](benches/lossy-receive-slots.json)):
+([results](../../benches/lossy-receive-slots.json)):
 
 | Round | HEAD refused, L / R | HEAD lost, worse direction, per point | 128 slots refused | 128 slots lost |
 | --- | --- | --- | --- | --- |
@@ -1177,8 +1177,8 @@ Each round has a warm-up point and a measured point. Delivery stays at
 The full-size point misses the efficiency part of the bar by about 1%.
 Six rounds of HEAD, HEAD's copy and the candidate were borderline, so six
 more were pooled with them
-([first](benches/full-size-receive-slots-1.json),
-[second](benches/full-size-receive-slots-2.json)). Over the twelve rounds
+([first](../../benches/full-size-receive-slots-1.json),
+[second](../../benches/full-size-receive-slots-2.json)). Over the twelve rounds
 the candidate used 1.1% more CPU per delivered Gbit/s than HEAD at the
 median and was lower in only 4 rounds; HEAD's copy came out +0.3%. Delivery
 and loss on that clean point did not change. The change lands anyway:
@@ -1188,13 +1188,13 @@ larger slot table and the `u128` masks are the suspects.
 
 November 16: the cost does not reproduce. Building one-slot masks with a
 64-bit shift instead of 128-bit ones
-([patch](benches/one-slot-mask-shortcut-rejected.patch),
-[results](benches/full-size-one-slot-mask-shortcut.json)) was lower than
+([patch](../../benches/one-slot-mask-shortcut-rejected.patch),
+[results](../../benches/full-size-one-slot-mask-shortcut.json)) was lower than
 HEAD in 3 of 6 rounds at a median of +0.7%, and is rejected; a build
 running beside the benchmark disturbed two of those rounds. The pre-slot
 build (8b16ec4) ran in the same set and was not cheaper than HEAD either,
 also +0.7%. A clean set of six
-([results](benches/full-size-receive-slots-3.json)) put HEAD at +0.2%
+([results](../../benches/full-size-receive-slots-3.json)) put HEAD at +0.2%
 against the pre-slot build, while a byte-identical copy of HEAD read
 +1.4% in the same rounds. The slot change costs somewhere between
 nothing and 1% here, which this point cannot resolve.
@@ -1209,7 +1209,7 @@ modulo 64 was set. The fix stops at 64, and the batch test now fills all
 
 Offload frames on the same lossy point, with the fix (3a2ce34), three
 rounds of both daemons off against both on
-([results](benches/lossy-offload-receive-slots.json)). Bar, stated
+([results](../../benches/lossy-offload-receive-slots.json)). Bar, stated
 first: with offload frames on, the worse direction loses no more than
 with them off in at least two of three rounds, with refusals near zero.
 Not met: the worst points per round were 1.49%, 1.37% and 1.55% on against
@@ -1253,7 +1253,7 @@ looked queued and was cut. And ProbeRTT's 200 ms is long against a
 
 An exploratory build with a 20 ms ProbeRTT lost 0.59%, 0.79% and 0.86%
 at each round's worst point against 1.30%, 1.12% and 1.12%
-([results](benches/lossy-probe-rtt-20ms-exploratory.json)). It is not a
+([results](../../benches/lossy-probe-rtt-20ms-exploratory.json)). It is not a
 candidate as it stands: the draft's 200 ms is what lets flows sharing a
 bottleneck see its queue drain together.
 
@@ -1266,7 +1266,7 @@ than HEAD's in three of three rounds and frames never sent fall by half
 or more; on the full-size point, which has no loss, CPU per delivered
 bit stays within A/A noise.
 
-It missed the bar ([results](benches/lossy-queue-check-ack-hold.json)):
+It missed the bar ([results](../../benches/lossy-queue-check-ack-hold.json)):
 0.48%, 0.57% and 0.96% lost against 0.83%, 1.01% and 0.88%, lower in two
 rounds of three, and frames never sent did not halve. Counting what cut
 each lossy round showed why. With the hold taken off, 3,888 of one
@@ -1281,7 +1281,7 @@ This is the November 11 idea
 ([below](#the-queue-check-from-each-rounds-smallest-rtt-november-11)),
 rejected then because the single-flow target it was judged on was held
 by lane placement and showed nothing. Same bar as above
-([results](benches/lossy-queue-check-smallest-rtt.json)):
+([results](../../benches/lossy-queue-check-smallest-rtt.json)):
 
 | Round | HEAD: worst point lost | Never sent | Abandoned | Smallest sample: lost | Never sent | Abandoned |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1300,8 +1300,8 @@ bar: a 1 Gbit/s token-bucket bottleneck at 7.5 ms, one QinQ flow each
 way offered 1 Gbit/s through the tunnel, one outer TCP CUBIC flow left
 to right, three interleaved repeats; the TCP flow's median with the
 candidate must not fall below HEAD's range by more than its width
-([quarter BDP](benches/coexist-queue-check-smallest-rtt-160.json),
-[one BDP](benches/coexist-queue-check-smallest-rtt-640.json)), Mbit/s
+([quarter BDP](../../benches/coexist-queue-check-smallest-rtt-160.json),
+[one BDP](../../benches/coexist-queue-check-smallest-rtt-640.json)), Mbit/s
 over 20 s:
 
 | Queue | Build | Tunnel L→R | Tunnel R→L | Competing TCP L→R |
@@ -1317,7 +1317,7 @@ every sample of the round shows it and the bounds are still cut.
 
 On the full-size point, which has no loss, the candidate was lower than
 HEAD in 3 of 6 rounds at a median of +0.1%, with HEAD's copy at +0.4%
-([results](benches/full-size-queue-check-smallest-rtt.json)). Every part
+([results](../../benches/full-size-queue-check-smallest-rtt.json)). Every part
 of the bar is met and the check lands. ProbeRTT's share of the remaining
 loss is left for a later look; after this change it is a share of a
 much smaller number.
@@ -1327,7 +1327,7 @@ Two earlier comparisons were repeated on the build with the check
 
 Offload frames on the lossy point, same bar as on November 15 (with them
 on, each round's worst point loses no more than with them off in two
-rounds of three; [results](benches/lossy-offload-smallest-rtt.json)):
+rounds of three; [results](../../benches/lossy-offload-smallest-rtt.json)):
 0.19%, 0.055% and 0.052% lost with them on against 0.048%, 0.023% and
 0.008% off. Not met, in none of three rounds: an offload frame that
 expires takes its whole run of up to twelve segments with it. Neither
@@ -1336,7 +1336,7 @@ stands, with the loss in question now under 0.2% where it was 11.6–
 18.7% on November 14.
 
 The striped single flow at 7.5 ms
-([results](benches/lossy-one-flow-striping-smallest-rtt.json)): 2.14 /
+([results](../../benches/lossy-one-flow-striping-smallest-rtt.json)): 2.14 /
 2.25 and 2.32 / 2.39 Gbit/s at 0.5% loss and 2.23 / 2.26 and 2.26 / 2.45
 at 1%, against 1.10–1.17 unstriped, with 46,000–98,000 frames reordered
 against 21,000–42,000. Of the 5 Gbit/s offered, the striped flow now
@@ -1347,7 +1347,7 @@ The decision workload (routed 4.5 ms, four workers, four and sixteen
 bridged QinQ flows, without loss and with 0.1%, from 0.5 Gbit/s each way
 to a 5 Gbit/s overload) was run on the build before the check and the
 build with it, two repeats each in alternating order
-([results](benches/decision-queue-check-smallest-rtt.json)). It is
+([results](../../benches/decision-queue-check-smallest-rtt.json)). It is
 level: 0.98–0.99 Gbit/s delivered at the light points on both, 3.50–3.89
 before against 3.61–3.92 after at the 2 Gbit/s points, and 4.18–4.60
 against 4.12–4.47 at the overload, inside the spread between repeats.
@@ -1359,7 +1359,7 @@ lives four smoothed RTTs, 20 ms at least, a repair cycle takes about
 2.4, and an offload frame of thirteen datagrams needs a second one far
 more often than an ordinary frame. An exploratory build with six RTTs
 and 30 ms at least was compared on that point, with offload frames off
-and on ([results](benches/lossy-frame-lifetime-6rtt-exploratory.json)).
+and on ([results](../../benches/lossy-frame-lifetime-6rtt-exploratory.json)).
 The hypothesis, a several-fold drop for both, did not hold for ordinary
 frames: 0.13%, 0.19% and 0.06% lost at each round's worst point against
 0.007%, 0.04% and 0.07%. Offload frames lost less in three rounds of
@@ -1388,7 +1388,7 @@ full-size point. The bar was the usual efficiency one there, plus no
 more frames lost on the lossy point.
 
 Full-size point
-([results](benches/full-size-fewer-larger-acks.json)): lower than both
+([results](../../benches/full-size-fewer-larger-acks.json)): lower than both
 HEAD and its copy in 5 of 6 rounds, −2.4% against HEAD and −1.9% against
 the copy at the median, with the copy at −0.4% against HEAD. The bar is
 met. Each daemon's control lane carried 30–31 MB over a run where it
@@ -1403,22 +1403,22 @@ where HEAD's worst round lost 0.04%. Both show the host's stall, not the
 change: latency maxima of 67–79 ms in both directions at once, and six
 or seven stalled bins in the worse one. HEAD lost 1.9% the same way in
 one round earlier in the day. A
-[second set](benches/full-size-fewer-larger-acks-second.json) was run to
+[second set](../../benches/full-size-fewer-larger-acks-second.json) was run to
 check. The candidate's worst round lost 0.046% there, against 0.019% for
 HEAD and 0.080% for its copy, and it was lower than both in 6 of 6
 rounds at −0.9% and −0.7%. Over the twelve rounds it is lower than both
 in 11, by −1.8% against HEAD and −1.6% against the copy at the median, a
 little short of the 2% guessed.
 
-Lossy point ([results](benches/lossy-path-fewer-larger-acks.json)):
+Lossy point ([results](../../benches/lossy-path-fewer-larger-acks.json)):
 0.010%, 0.158% and 0.021% of frames lost at each round's worst point,
 against 0.100%, 0.216% and 0.113% for HEAD and 0.113%, 0.101% and 0.096%
 for its copy. Three rounds show that it loses no more; they are too few
 to say it loses less.
 
 The count alone had been measured first
-([first set](benches/full-size-ack-count-64.json),
-[second](benches/full-size-ack-count-64-second.json)): over twelve
+([first set](../../benches/full-size-ack-count-64.json),
+[second](../../benches/full-size-ack-count-64-second.json)): over twelve
 rounds −1.4% against HEAD and −1.2% against the copy, but lower than
 both in only 8, which misses the bar's round clause. Sharing datagrams
 is what carried it over.
@@ -1433,7 +1433,7 @@ daemon's busy total is 5,230 and 5,540 cycles per frame event against
 
 Three profiled rounds of `6fcf89d` asked what the next round of
 per-frame work should aim at
-([phase lists](benches/full-size-profile-saturated-and-offload.txt)).
+([phase lists](../../benches/full-size-profile-saturated-and-offload.txt)).
 
 The cost of a frame event hardly depends on load. Four workers per
 daemon offered 6.4 Gbit/s each way, with the busiest thread at 95–98% of
@@ -1458,8 +1458,8 @@ controls.
 
 So wakes were counted by cause: each push that was the first of its
 turn to a worker whose sleeping flag was set
-([patch](benches/profile-wake-causes-diagnostic.patch),
-[worker lines](benches/full-size-wake-causes.txt)). A daemon makes 1.81–
+([patch](../../benches/profile-wake-causes-diagnostic.patch),
+[worker lines](../../benches/full-size-wake-causes.txt)). A daemon makes 1.81–
 1.86 million of them in a run of 27.2 million frame events, one for
 every fifteen. At about 4,400 cycles for the notifying write and 2,500
 for the woken worker's drain, that is some 460 cycles per frame event
@@ -1482,8 +1482,8 @@ each ACK datagram that arrives, and a third of all wakes return a box
 to its pool.
 
 An exploratory build let the three box returns wake nobody
-([patch](benches/quiet-box-returns-exploratory.patch),
-[results](benches/full-size-quiet-box-returns-exploratory.json)). The
+([patch](../../benches/quiet-box-returns-exploratory.patch),
+[results](../../benches/full-size-quiet-box-returns-exploratory.json)). The
 hypothesis was a saving of 2% or more; it cost 4.8% against HEAD at the
 median, lower in none of six rounds, and lost 0.07–1.1% of frames. A
 lane worker has one report box and cannot report its next ACK until the
@@ -1501,7 +1501,7 @@ The Sent notice, 18–19% of wakes, looked the better target. The
 controller owner needs it at once only when it arms a lane's first probe
 timeout, restarts from idle or learns a new datagram size; otherwise it
 moves a timeout base later. In a candidate
-([patch](benches/quiet-sent-notices.patch)) the owner publishes a bit
+([patch](../../benches/quiet-sent-notices.patch)) the owner publishes a bit
 for each lane whose transmissions it has outstanding. A transmit worker
 queues its notice, then reads the bit, and skips the wake while it is
 set; the owner clears the bit before the queue check that precedes its
@@ -1510,12 +1510,12 @@ owner whatever the bit says.
 
 Stated beforehand: 1% or more off CPU per delivered bit on the full-size
 point by the usual bar, and no more frames lost on the lossy point.
-[First set](benches/full-size-quiet-sent-notices.json): lower than both
+[First set](../../benches/full-size-quiet-sent-notices.json): lower than both
 HEAD and its copy in 4 of 6 rounds, −1.0% against HEAD and −0.6% against
 the copy at the median. With a
-[second](benches/full-size-quiet-sent-notices-second.json): lower than
+[second](../../benches/full-size-quiet-sent-notices-second.json): lower than
 both in 6 of 12, −1.3% and −1.0%. The round clause is missed. The lossy
-point ([results](benches/lossy-path-quiet-sent-notices.json)) lost
+point ([results](../../benches/lossy-path-quiet-sent-notices.json)) lost
 0.149%, 0.059% and 0.013% at each round's worst point, against 0.018%,
 0.059% and 0.016% for HEAD and 0.008%, 0.103% and 0.028% for its copy,
 which shows no gain and does not rule out a cost. Rejected then; it
@@ -1523,7 +1523,7 @@ landed later the same day together with quiet feedback returns, where
 the two measured far more than either alone (see "Feedback returns and
 Sent notices that wake nobody"). An earlier
 exploratory build that mirrored the owner's count on the transmit worker
-([results](benches/full-size-quiet-sent-exploratory.json)) had measured
+([results](../../benches/full-size-quiet-sent-exploratory.json)) had measured
 −1.4% and −2.0% in 6 of 6 rounds, in a set where two rounds lost 8–15%
 of their frames on every arm.
 
@@ -1551,8 +1551,8 @@ repeats) on a 0.5 ms path, where the formula gives 1 ms.
 | 5 ms (HEAD, second run) | 2.29–2.33 | 44–46 | 1.80–2.28 | 75–80 | 0.9–3.5 |
 | 10 ms | 2.22–2.38 | 40–45 | 1.64–2.18 | 51–74 | 0.7–4.8 |
 
-([1 ms](benches/short-path-stripe-hold-1ms-exploratory.json),
-[10 ms](benches/short-path-stripe-hold-10ms-exploratory.json).) The
+([1 ms](../../benches/short-path-stripe-hold-1ms-exploratory.json),
+[10 ms](../../benches/short-path-stripe-hold-10ms-exploratory.json).) The
 hypothesis was that the limit rarely binds since the writer stopped
 waiting for repairs, so that 1 ms would change little. It binds often:
 1 ms delivers a quarter to a third less, reorders ten times as many
@@ -1570,13 +1570,13 @@ about 15% of CPU per delivered bit on the full-size point, and on the
 lossy point loses no more than off in two rounds of three, the bar of
 November 15.
 
-Lossy point ([results](benches/lossy-offload-frames-6fcf89d.json)):
+Lossy point ([results](../../benches/lossy-offload-frames-6fcf89d.json)):
 0.105%, 0.015% and 0.035% of frames lost at each round's worst point
 with offload frames on, against 0.036%, 0.134% and 0.053% off. On loses
 no more in two rounds of three, so that bar is met for the first time.
 
 Full-size point
-([results](benches/full-size-offload-frames-6fcf89d.json)): 43.5–43.8
+([results](../../benches/full-size-offload-frames-6fcf89d.json)): 43.5–43.8
 CPU% per Gbit/s on against 51.3–52.3 off in five rounds, −15.6% at the
 median. The sixth round failed outright. One direction delivered 0.49
 and 0.74 of 4 Gbit/s at its two points, 14 and then 13 of its 16 flows
@@ -1642,7 +1642,7 @@ a copy of HEAD can.
 The candidate walks the session's occupied mask in the TAP flush, in
 the reassembly totals and in the deadline scan. Stated beforehand: CPU
 per delivered bit about 2% lower on the full-size point, by the usual
-bar. [Results](benches/full-size-occupied-flush-deadline.json): lower
+bar. [Results](../../benches/full-size-occupied-flush-deadline.json): lower
 than both HEAD and its copy in 5 of 6 rounds, −2.3% against HEAD and
 −2.4% against the copy at the median, with the copy at −0.1% against
 HEAD. The round that missed lost 1.2% of its frames to a host stall (290
@@ -1677,12 +1677,12 @@ Feedback boxes keep waking for now.
 Stated beforehand: 2% or more off CPU per delivered bit on the
 full-size point by the usual bar, and no more frames lost on the lossy
 point. Full-size point
-([results](benches/full-size-quiet-box-returns.json)): lower than both
+([results](../../benches/full-size-quiet-box-returns.json)): lower than both
 HEAD and its copy in 5 of 6 rounds, −3.1% against HEAD and −3.0%
 against the copy at the median, with the copy at +0.4% against HEAD.
 Latency tails and stalled bins match the baselines (stalled bins in 6
 of 12 points against 6 and 5), so nothing points to a missed wake.
-Lossy point ([results](benches/lossy-path-quiet-box-returns.json)):
+Lossy point ([results](../../benches/lossy-path-quiet-box-returns.json)):
 0.009%, 0.011% and 0.094% of frames lost at each round's worst point,
 against 0.066% and 0.149% for HEAD and 0.009%, 0.031% and 0.005% for
 its copy. HEAD's first lossy round is missing: both receivers died
@@ -1703,13 +1703,13 @@ deadline while the lane's box is away, where it used to set none and
 rely on the return, and asks for a wake on return only once the ACK is
 due. The box itself comes back without the ordinary notification.
 Stated beforehand: about 1% by the usual bar, and no more loss on the
-lossy point. [First set](benches/full-size-quiet-feedback-returns.json):
+lossy point. [First set](../../benches/full-size-quiet-feedback-returns.json):
 lower than both HEAD and its copy in 4 of 6 rounds, −1.3% against each
 at the median. With a
-[second](benches/full-size-quiet-feedback-returns-second.json): 7 of
+[second](../../benches/full-size-quiet-feedback-returns-second.json): 7 of
 12, −1.1% against HEAD and −0.9% against the copy. Lossy point, six
-rounds ([first](benches/lossy-path-quiet-feedback-returns.json),
-[second](benches/lossy-path-quiet-feedback-returns-second.json)):
+rounds ([first](../../benches/lossy-path-quiet-feedback-returns.json),
+[second](../../benches/lossy-path-quiet-feedback-returns-second.json)):
 0.010–0.206% lost at each round's worst point against 0.005–0.297% for
 HEAD and 0.005–0.878% for its copy. Alone it misses the round clause,
 exactly as the Sent notices did: each is worth about 1%, which twelve
@@ -1718,7 +1718,7 @@ rounds on this host cannot confirm.
 The two are independent, so they were measured as one candidate, with
 the morning's Sent patch applied on top. Stated beforehand: 1.5% or
 more by the usual bar, and no more loss on the lossy point.
-[Results](benches/full-size-quiet-sent-and-feedback-returns.json):
+[Results](../../benches/full-size-quiet-sent-and-feedback-returns.json):
 lower than both HEAD and its copy in 6 of 6 rounds, −4.1% against HEAD
 and −3.7% against the copy at the median, with the copy at −0.5%
 against HEAD. That is more than the two parts add up to. A worker
@@ -1727,7 +1727,7 @@ each part alone mostly moved its cost; with both gone the worker stays
 asleep. Median latency and its 99th percentile on that point are
 unchanged (307–327 µs and 1.0–2.3 ms against 307–327 µs and 1.1–1.9
 ms). Lossy point
-([results](benches/lossy-path-quiet-sent-and-feedback-returns.json)):
+([results](../../benches/lossy-path-quiet-sent-and-feedback-returns.json)):
 0.021%, 0.011% and 0.077% lost at each round's worst point, against
 0.171%, 0.101% and 0.006% for HEAD and 0.030%, 0.006% and 0.180% for
 its copy. The bar is met and both land.
@@ -1753,13 +1753,13 @@ wakes.
 The candidate acknowledges after 48 packets, which leaves room for the
 late arrivals. Stated beforehand: 2% or more off CPU per delivered bit
 on the full-size point by the usual bar, and no more loss on the lossy
-point. [Results](benches/full-size-ack-count-48.json): lower than both
+point. [Results](../../benches/full-size-ack-count-48.json): lower than both
 HEAD and its copy in 6 of 6 rounds, −5.8% against HEAD and −5.7%
 against the copy at the median, with the copy level with HEAD. The
 control lane carried 31.3 MB in a run against 30.9: on this point most
 ACKs leave on the 1 ms timer, so the smaller count adds few. Lossy
-point, two sets ([first](benches/lossy-path-ack-count-48.json),
-[second](benches/lossy-path-ack-count-48-second.json)): 0.004–0.077%
+point, two sets ([first](../../benches/lossy-path-ack-count-48.json),
+[second](../../benches/lossy-path-ack-count-48-second.json)): 0.004–0.077%
 lost at each round's worst point, median 0.010%, against 0.006–0.571%
 for HEAD and 0.004–0.099% for its copy. The first set alone had the
 candidate above both baselines in two rounds of three, which is why
@@ -1782,10 +1782,10 @@ after a blocking wait looked worth about 2%: whatever became ready
 meanwhile is still ready at the next wait, one turn later.
 
 Stated beforehand: 2% or more by the usual bar, and no more loss on the
-lossy point. [Results](benches/full-size-skip-poll-after-blocking-wait.json):
+lossy point. [Results](../../benches/full-size-skip-poll-after-blocking-wait.json):
 lower than both HEAD and its copy in 1 of 6 rounds, +0.4% against HEAD
 and −0.2% against the copy at the median.
-[Rejected](benches/skip-poll-after-blocking-wait-rejected.patch); the
+[Rejected](../../benches/skip-poll-after-blocking-wait-rejected.patch); the
 lossy set was stopped. A poll that returns nothing costs less process
 time than its cycle count suggested, and the one poll in five that did
 find something now waits for the next turn, which adds a turn. The
@@ -1805,9 +1805,9 @@ controller owner because their lane had nothing outstanding; but while
 any lane of the session is outstanding the owner holds a timeout that
 fires before one for the new send would, or a loss check whose
 completion wakes it. Alone
-([first set](benches/full-size-sent-per-session.json),
-[second](benches/full-size-sent-per-session-second.json),
-[lossy](benches/lossy-path-sent-per-session.json)): lower than both
+([first set](../../benches/full-size-sent-per-session.json),
+[second](../../benches/full-size-sent-per-session-second.json),
+[lossy](../../benches/lossy-path-sent-per-session.json)): lower than both
 HEAD and its copy in 9 of 12 rounds, −1.0% against each at the median,
 and the lowest loss of the three arms in every lossy round. One round
 short of the bar.
@@ -1818,7 +1818,7 @@ whenever it pushed a message to another worker, produced a report that
 the same call then staged, or had an ACK waiting whose report box was
 already on its way to the owner. None of these leaves the worker
 anything to do. With the first change
-([results](benches/full-size-sent-per-session-and-turns.json)): lower
+([results](../../benches/full-size-sent-per-session-and-turns.json)): lower
 than both in 4 of 6 rounds, −1.4% against HEAD and −1.1% against the
 copy; in the set below, 4 of 6 again at −1.8% and −1.75%.
 
@@ -1833,10 +1833,10 @@ accepts nothing the old way would not.
 
 All three, stated beforehand as 1.5% or more by the usual bar and no
 more loss on the lossy point
-([results](benches/full-size-sent-turns-and-run-headers.json)): lower
+([results](../../benches/full-size-sent-turns-and-run-headers.json)): lower
 than both HEAD and its copy in 6 of 6 rounds, −2.4% against HEAD and
 −2.0% against the copy at the median. Lossy point
-([results](benches/lossy-path-sent-turns-and-run-headers.json)):
+([results](../../benches/lossy-path-sent-turns-and-run-headers.json)):
 0.010%, 0.009% and 0.005% lost at each round's worst point against
 0.008%, 0.021% and 0.007% for HEAD. HEAD's copy lost 18% in one
 direction of its first round, with a 600 ms latency maximum there and
@@ -1871,11 +1871,11 @@ TAP flush of the same turn. The first is gone.
 
 Stated beforehand: 2% or more by the usual bar. The trims change no
 timing; the lossy point was run all the same.
-[Results](benches/full-size-receive-trims.json): lower than both HEAD
+[Results](../../benches/full-size-receive-trims.json): lower than both HEAD
 and its copy in 6 of 6 rounds, −1.3% against HEAD and −1.5% against the
 copy at the median, with the copy at +0.4% against HEAD. Less than
 guessed, and the bar is met. Lossy point
-([results](benches/lossy-path-receive-trims.json)): 0.005%, 0.049% and
+([results](../../benches/lossy-path-receive-trims.json)): 0.005%, 0.049% and
 0.011% lost at each round's worst point against 0.017%, 0.030% and
 0.064% for HEAD and 0.005–0.011% for its copy.
 
@@ -1885,10 +1885,10 @@ A lane holds an ACK for 1 ms after its first unacknowledged packet, so
 the lanes of a session fall due at different moments and worker 0 sends
 them one by one. An exploratory build made held ACKs fall due at the
 next multiple of 1 ms on the shared clock
-([patch](benches/ack-shared-tick-exploratory.patch)), expecting them to
+([patch](../../benches/ack-shared-tick-exploratory.patch)), expecting them to
 reach worker 0 together, share datagrams, and reach the sender's
 controller together. Stated beforehand: 3% or more by the usual bar.
-[Results](benches/full-size-ack-shared-tick-exploratory.json): lower
+[Results](../../benches/full-size-ack-shared-tick-exploratory.json): lower
 than both HEAD and its copy in 2 of 6 rounds, −1.1% against HEAD and
 +0.3% against the copy, and the control lane carried 32.3 MB against
 32.5, so the ACKs did not merge. Worker 0 wakes for the first box and
@@ -1903,7 +1903,7 @@ The day's changes were measured on the full-size point, where eight
 workers are a quarter busy. Four workers per daemon, the count of the
 boxes this is meant for, were run at three loads on the build of the
 morning and on `7526db0`, sixteen QinQ flows each way, three rounds
-([results](benches/four-workers-load-steps-7526db0.json)):
+([results](../../benches/four-workers-load-steps-7526db0.json)):
 
 | Offered each way | `6fcf89d`, CPU per daemon | `7526db0` | Delivered each way |
 | --- | --- | --- | --- |
@@ -1914,13 +1914,13 @@ That is 10% less CPU below saturation and 6% less near it. At 8 Gbit/s
 offered each way neither build keeps up, and three rounds suggested the
 newer one delivered less in one direction. Eight points each, with the
 build between them
-([results](benches/four-workers-overload-7526db0.json)), show no
+([results](../../benches/four-workers-overload-7526db0.json)), show no
 difference: 13.54, 13.64 and 13.50 Gbit/s in total on average, while a
 single direction swings between 5.5 and 7.6 Gbit/s on every build as
 flows land on lanes.
 
 A profile of that overload
-([worker lines](benches/four-workers-overload-profile.txt)) shows what
+([worker lines](../../benches/four-workers-overload-profile.txt)) shows what
 caps it. QinQ frames give tun's flow steering nothing to hash, so one
 worker reads every frame from the TAP. That worker waits 12% of the
 time; reading the TAP takes 18.5% of its core, and it carries a third
@@ -1948,7 +1948,7 @@ the points with their range. In the result files `rxtrim` is `0a15d20`.
 line changed: a new flow takes its data lane from a sixteen-entry table
 instead of in turn. Stated beforehand: if any fixed split delivers 10%
 more than lanes in turn, placement by load is worth building. Four points
-each ([results](benches/four-workers-static-lane-shares.json), arms
+each ([results](../../benches/four-workers-static-lane-shares.json), arms
 `w457`, `w619`, `w088` and `w808`):
 
 | Flows on data lanes 1, 2, 3 | Delivered | Frames missing, worse direction |
@@ -1990,16 +1990,16 @@ Stated beforehand: on, it delivers 5% more than off, eight points each.
   every data lane's worker is 75% busy at some moment, so all sixteen
   flows moved at every point, and worker 3 ended refusing 44,024 frames
   where it had refused hundreds
-  ([results](benches/four-workers-balance-load-busy.json), arms `bl` and
+  ([results](../../benches/four-workers-balance-load-busy.json), arms `bl` and
   `bl-load`).
 - In the second, a flow moved only off a lane whose owner had refused
   frames for 10 ms, to a lane that was not refusing and whose worker was
   at most 70% busy
-  ([patch](benches/balance-load-rejected.patch)). On: 14.53
+  ([patch](../../benches/balance-load-rejected.patch)). On: 14.53
   (13.86–14.91); `0a15d20`: 14.23 (13.67–14.67), which is 2.1%. It moved
   3–7 flows in two points. The frames are lost at the reader's TAP queue,
   and no lane's refusals show that
-  ([results](benches/four-workers-balance-load-refusals.json), arm
+  ([results](../../benches/four-workers-balance-load-refusals.json), arm
   `bl2-load`).
 
 Neither can see the cause. The lane to empty is the one the peer's
@@ -2012,8 +2012,8 @@ and to the steering program. Stated beforehand: the rotation that gives
 the TAP reader the peer's control lane delivers 5% more than `0a15d20`,
 and the other two, which leave a data lane on the reader, gain nothing.
 Eight points each at 8 Gbit/s offered each way and six at 10
-([results](benches/four-workers-receive-owner-rotation.json),
-[at 10 Gbit/s](benches/four-workers-receive-owner-rotation-10g.json),
+([results](../../benches/four-workers-receive-owner-rotation.json),
+[at 10 Gbit/s](../../benches/four-workers-receive-owner-rotation-10g.json),
 arms `rot1` to `rot3`):
 
 | Receive owners rotated by | The reader also receives | 8 Gbit/s offered | 10 Gbit/s offered |
@@ -2051,10 +2051,10 @@ with the new constant a second later. Stated beforehand: on, it delivers
 5% more than `0a15d20` at the same overload point, each point including
 whatever the detection and the handover cost. Eight points each, then
 eight more on the committed code, and six at 10 Gbit/s offered each way
-([first set](benches/four-workers-rotate-lanes.json), arms `rl-rot` and
-`rot2`; [repeat](benches/four-workers-rotate-lanes-repeat-1.json),
-[its second half](benches/four-workers-rotate-lanes-repeat-2.json) and
-[10 Gbit/s](benches/four-workers-rotate-lanes-10g.json), arm `rl2-rot`):
+([first set](../../benches/four-workers-rotate-lanes.json), arms `rl-rot` and
+`rot2`; [repeat](../../benches/four-workers-rotate-lanes-repeat-1.json),
+[its second half](../../benches/four-workers-rotate-lanes-repeat-2.json) and
+[10 Gbit/s](../../benches/four-workers-rotate-lanes-10g.json), arm `rl2-rot`):
 
 | | 8 Gbit/s offered, first set | Repeat | 10 Gbit/s offered |
 | --- | --- | --- | --- |
@@ -2071,7 +2071,7 @@ committed code gained 3.2%, which alone is short of the bar; the sixteen
 points together gain 5.1%. Four more points on the committed code read
 15.09 (15.01–15.21) against 14.44 (13.85–14.83), which puts its twelve
 at 3.6%
-([results](benches/four-workers-rotate-lanes-repeat-3.json)). At this offer the rotated daemon is already
+([results](../../benches/four-workers-rotate-lanes-repeat-3.json)). At this offer the rotated daemon is already
 limited by its two workers that transmit and receive, the busier of
 which refused 14,000–30,000 frames a round. At 10 Gbit/s offered each way
 it gains
@@ -2081,7 +2081,7 @@ it uses were idle: 334% of a core per daemon against 276%. At 12 Gbit/s
 offered each way it delivers no more than at 10, 16.20 (15.91–16.59)
 against 14.84 (14.59–15.22) in four points, so about 16.3 Gbit/s in
 total is this bed's ceiling with the rotation
-([results](benches/four-workers-rotate-lanes-12g.json)).
+([results](../../benches/four-workers-rotate-lanes-12g.json)).
 
 In every run the reading worker received 0.36–0.65 GB in the two points
 of a round, the two seconds before the rotation, against about 14 GB on
@@ -2093,7 +2093,7 @@ Below saturation it changes nothing with four workers either: at 4.8 and
 6.4 Gbit/s offered each way both arms deliver the same (9.46–9.50 and
 12.59–12.65 Gbit/s in total) for the same CPU (164–174% and 230–245% of
 a core per daemon), three rounds each
-([results](benches/four-workers-rotate-lanes-below-saturation.json)).
+([results](../../benches/four-workers-rotate-lanes-below-saturation.json)).
 
 Two checks bear on its default, both with eight workers, where the one
 reading worker gets the same rotation. On the full-size efficiency point
@@ -2101,17 +2101,17 @@ it costs nothing: 40.6–42.2 CPU% per delivered Gbit/s on, 40.7–41.9 for
 `0a15d20` and 41.1–41.7 for its copy; the median against the copy is
 −0.2% where `0a15d20` itself reads −0.7%, and the point that contains
 the rotation lost no frame in six rounds
-([results](benches/rotate-lanes-full-size.json)). With the switch off
+([results](../../benches/rotate-lanes-full-size.json)). With the switch off
 the committed build reads as `0a15d20` does, 40.8–41.6 against 41.0–41.8
 in four rounds
-([results](benches/rotate-lanes-off-full-size.json)). On the routed 4.5 ms
+([results](../../benches/rotate-lanes-off-full-size.json)). On the routed 4.5 ms
 path with 1% loss it loses more. Nine rounds did not settle that, so
 twelve more were run with the bar stated first: on loses no more than
 `0a15d20` at the round's worst point in at least 8 rounds of 12, with a
 median no higher
-([first three](benches/rotate-lanes-lossy-path.json),
-[six more](benches/rotate-lanes-lossy-path-2.json),
-[the twelve](benches/rotate-lanes-lossy-path-3.json)):
+([first three](../../benches/rotate-lanes-lossy-path.json),
+[six more](../../benches/rotate-lanes-lossy-path-2.json),
+[the twelve](../../benches/rotate-lanes-lossy-path-3.json)):
 
 | Frames lost at each round's worst point | First nine rounds | Median | The twelve | Median | All 21, median |
 | --- | --- | --- | --- | --- | --- |
@@ -2142,7 +2142,7 @@ socket. Figures are inner UDP payload delivered L→R + R→L in Gbit/s; a
 1522-byte frame carries 1472 bytes of it.
 
 `d30cf96`, two rounds
-([results](benches/sixteen-workers-gate-d30cf96.json)):
+([results](../../benches/sixteen-workers-gate-d30cf96.json)):
 
 | `daemon` switches | Delivered | CPU per daemon | Busiest thread, left / right |
 | --- | --- | --- | --- |
@@ -2162,10 +2162,10 @@ receives take most of the rest. At 20 Gbit/s the reads alone need about
 half a core, so a worker that only reads has room.
 
 The reader was then relieved in a diagnostic build
-([patch](benches/sixteen-workers-gate-diagnostics.patch), switched by an
+([patch](../../benches/sixteen-workers-gate-diagnostics.patch), switched by an
 environment variable): new flows skip the lane it transmits. Delivery
 fell, with `offload_frames` on in every arm
-([results](benches/sixteen-workers-gate-reader-freed.json); `x0` is the
+([results](../../benches/sixteen-workers-gate-reader-freed.json); `x0` is the
 control, `x1` skips the lane, `x2` stops lane owners from holding a
 reader's buffer credit, `x3` does both, and an `r` adds `rotate_lanes`):
 
@@ -2181,12 +2181,12 @@ drop what it hands them: every lane sends about 1.0 Gbit/s whatever it
 is offered, with workers half idle. Four guesses at the cause were
 tested in the same build and none moved delivery: the control ceiling
 raised sixteenfold
-([results](benches/sixteen-workers-gate-control-rate.json), `x4`, `x5`
+([results](../../benches/sixteen-workers-gate-control-rate.json), `x4`, `x5`
 with the lane skipped), 32 receive buffers per worker instead of 8
-([results](benches/sixteen-workers-gate-receive-buffers.json), arms
+([results](../../benches/sixteen-workers-gate-receive-buffers.json), arms
 `x8`, `x12`, `x13`), a receive-socket read between the long phases of a
 turn, and both together
-([results](benches/sixteen-workers-gate-socket-drain.json), arms `x24`,
+([results](../../benches/sixteen-workers-gate-socket-drain.json), arms `x24`,
 `x29`). The raised ceiling did show that ACKs were pinned at it:
 worker 0 sent 3.91–3.93 MiB/s of the 4 MiB/s allowed, and 8.4 MiB/s
 once it could.
@@ -2199,15 +2199,15 @@ never sleep changed the picture. A build that polls instead of blocking
 delivered 18.1–19.3 + 15.5–15.7 with the lane skipped, and one that
 polls for 100 µs after its last work before blocking 20.2–20.3 +
 13.4–15.6 at about 1,150% of a core per daemon
-([results](benches/sixteen-workers-gate-spin.json), arms `s0` to `s200`
+([results](../../benches/sixteen-workers-gate-spin.json), arms `s0` to `s200`
 by the microseconds polled, `busy` for no blocking at all). So something
 in the feedback loop waited on sleeping workers.
 
 A histogram of the time from a packet's send to the release of its
 inflight charge found it
-([counts](benches/sixteen-workers-gate-time-in-flight.txt), bytes per
+([counts](../../benches/sixteen-workers-gate-time-in-flight.txt), bytes per
 worker in nine classes, acknowledged then lost;
-[runs](benches/sixteen-workers-gate-time-in-flight.json)). Share of
+[runs](../../benches/sixteen-workers-gate-time-in-flight.json)). Share of
 acknowledged bytes by that time, both points of one round at 21 Gbit/s
 offered:
 
@@ -2245,7 +2245,7 @@ packet.
 
 At the gate point of the section above, three rounds each with
 `offload_frames` on
-([results](benches/sixteen-workers-gate-ack-summary.json); `onlyE` is
+([results](../../benches/sixteen-workers-gate-ack-summary.json); `onlyE` is
 this change alone, `noB` adds the control ceiling below, `noA` adds the
 reader's lane below instead, `full` has all three):
 
@@ -2264,7 +2264,7 @@ reader's lane spared as well the daemons deliver what is offered less
 same build delivers 20.19–20.26 + 20.21–20.31 Gbit/s in three rounds of
 three at 941–953% of a core per daemon, where `d30cf96` delivers
 12.8–14.9 + 10.3–11.5
-([results](benches/sixteen-workers-gate-default-config.json)). Median
+([results](../../benches/sixteen-workers-gate-default-config.json)). Median
 one-way delay at that point is 0.35–0.41 ms against 16–24 ms, because
 the TAP ring no longer stands full; the 99th percentile is 15–21 ms
 against 29–57. Each daemon's resident memory peaks at 298 MB under the
@@ -2277,7 +2277,7 @@ UDP payload is 20.9 of Ethernet frames).
 **Sixty-second runs.** Design section 14.2 asks for five runs of 60 s.
 Final tree, the same point with 60 s a point, five runs per arm with the
 arms in rotating order
-([results](benches/sixteen-workers-gate-60s.json)):
+([results](../../benches/sixteen-workers-gate-60s.json)):
 
 | `daemon` switches | Delivered L→R + R→L, run by run | Runs with 20 or more each way | CPU per daemon | Median delay | 99th percentile |
 | --- | --- | --- | --- | --- | --- |
@@ -2294,8 +2294,8 @@ only 20.58 L→R. The host's own variation is as large as that margin. An
 earlier set on a build of the same three changes read 19.87–20.34 +
 17.96–19.91 with no switch and 19.72–20.61 + 19.73–20.52 with
 `offload_frames`
-([no switch](benches/sixteen-workers-gate-60s-default.json),
-[`offload_frames`](benches/sixteen-workers-gate-60s-offload.json)); part
+([no switch](../../benches/sixteen-workers-gate-60s-default.json),
+[`offload_frames`](../../benches/sixteen-workers-gate-60s-offload.json)); part
 of the host carries other load, and the receive sockets, held to 416 KiB
 in this container, overflow 1,000–38,000 times a run. With
 `offload_frames` the profile is met in every run of the later set and in
@@ -2308,13 +2308,13 @@ build with all three changes:
 
 | Point | `d30cf96` | Candidate | |
 | --- | --- | --- | --- |
-| Full-size efficiency, eight workers, CPU% per delivered Gbit/s, six rounds ([results](benches/ack-summary-full-size.json)) | 41.40 (40.82–41.66); its copy 41.16 | 40.74 (40.48–41.36) | −1.45% against HEAD in 6 of 6 rounds, −1.14% against the copy in 5 of 6 |
-| The same with `offload_frames`, four rounds ([results](benches/ack-summary-full-size-offload.json)) | 35.32 (35.01–35.88) | 34.93 (34.57–35.67) | −0.93%, 4 of 4 |
-| Small frames, six rounds ([results](benches/ack-summary-small-frames.json)) | 938.1; its copy 950.1 | 946.9 | +0.36% against HEAD, +0.20% against the copy: noise |
-| Four workers, 8 Gbit/s offered each way, Gbit/s in total over eight points ([results](benches/ack-summary-four-workers.json)) | 13.80 (13.01–14.43) | 14.57 (13.64–15.44) | +5.6% |
-| Decision workload, sixteen flows at 5 Gbit/s offered each way, total over three points ([results](benches/ack-summary-decision-5g.json)) | 4.62–4.77 | 4.80–5.26 | +7.9% at the mean |
-| The same with 0.1% loss ([results](benches/ack-summary-decision-5g-loss-1.json)) | 4.43–4.88 | 4.76–5.15 | +4% |
-| One flow at 7.5 ms with 0.5% and 1% loss, four workers, per direction ([0.5%](benches/ack-summary-one-flow-loss-5.json), [1%](benches/ack-summary-one-flow-loss-10.json)) | 0.90–1.40 | 0.90–1.40 | unchanged: one worker's CPU holds it |
+| Full-size efficiency, eight workers, CPU% per delivered Gbit/s, six rounds ([results](../../benches/ack-summary-full-size.json)) | 41.40 (40.82–41.66); its copy 41.16 | 40.74 (40.48–41.36) | −1.45% against HEAD in 6 of 6 rounds, −1.14% against the copy in 5 of 6 |
+| The same with `offload_frames`, four rounds ([results](../../benches/ack-summary-full-size-offload.json)) | 35.32 (35.01–35.88) | 34.93 (34.57–35.67) | −0.93%, 4 of 4 |
+| Small frames, six rounds ([results](../../benches/ack-summary-small-frames.json)) | 938.1; its copy 950.1 | 946.9 | +0.36% against HEAD, +0.20% against the copy: noise |
+| Four workers, 8 Gbit/s offered each way, Gbit/s in total over eight points ([results](../../benches/ack-summary-four-workers.json)) | 13.80 (13.01–14.43) | 14.57 (13.64–15.44) | +5.6% |
+| Decision workload, sixteen flows at 5 Gbit/s offered each way, total over three points ([results](../../benches/ack-summary-decision-5g.json)) | 4.62–4.77 | 4.80–5.26 | +7.9% at the mean |
+| The same with 0.1% loss ([results](../../benches/ack-summary-decision-5g-loss-1.json)) | 4.43–4.88 | 4.76–5.15 | +4% |
+| One flow at 7.5 ms with 0.5% and 1% loss, four workers, per direction ([0.5%](../../benches/ack-summary-one-flow-loss-5.json), [1%](../../benches/ack-summary-one-flow-loss-10.json)) | 0.90–1.40 | 0.90–1.40 | unchanged: one worker's CPU holds it |
 
 On the routed 4.5 ms path with 1% loss the change alone loses what
 `d30cf96` loses; the table in the section on the reader's lane has the
@@ -2361,7 +2361,7 @@ reader handed them (the diagnostic table of the first section).
 It has a cost on the lossy path. Routed 4.5 ms path, 1% loss, eight
 workers, sixteen flows, 2 Gbit/s each way, six rounds of two points per
 arm; a round's worst point is the larger of its four per-direction
-losses ([results](benches/ack-summary-lossy-path-split.json)):
+losses ([results](../../benches/ack-summary-lossy-path-split.json)):
 
 | Build | Frames lost at the worst point, median (range) | Largest one-way delay, rounds without a host stall | CPU% per delivered Gbit/s |
 | --- | --- | --- | --- |
@@ -2373,7 +2373,7 @@ losses ([results](benches/ack-summary-lossy-path-split.json)):
 
 Six earlier rounds of HEAD against all three read 0.018% (0.005–0.399%)
 and 0.106% (0.029–0.612%)
-([results](benches/ack-summary-lossy-path.json)); the twelve together,
+([results](../../benches/ack-summary-lossy-path.json)); the twelve together,
 0.010% and 0.053%. So with the reader's lane spared a round's worst
 point loses about 0.03–0.05% of its frames where it lost 0.01%, the
 largest delay falls by about 10 ms, and CPU per delivered bit falls
@@ -2396,7 +2396,7 @@ behaviour back and has not been built.
 the reader's remaining job, receiving one of the peer's data lanes,
 becomes the limit, and the two directions settle unevenly. Three rounds
 each, default configuration otherwise
-([results](benches/sixteen-workers-rotate-lanes-26g.json); `oldrot` behaves as
+([results](../../benches/sixteen-workers-rotate-lanes-26g.json); `oldrot` behaves as
 the committed rule does, `rot` is a variant that gives the reader the lanes of
 the worker that received least, which is the lane the peer's reader
 leaves empty):
@@ -2422,9 +2422,9 @@ CPU holds at 1.0–1.4. With the three changes above and sixteen workers
 per daemon the routed path with 1% loss was offered 5.5 Gbit/s each way:
 thirty-two QinQ flows of 1522-byte frames as 44-segment GSO, a 1 Gbit/s
 warm-up point and then 20 s at 5.5, three rounds per arm
-([4.5 ms](benches/sixteen-workers-lossy-5g-4.5ms.json),
-[7.5 ms](benches/sixteen-workers-lossy-5g-7.5ms.json),
-[eight workers and sixteen flows at 4.5 ms](benches/eight-workers-lossy-5g-4.5ms.json)):
+([4.5 ms](../../benches/sixteen-workers-lossy-5g-4.5ms.json),
+[7.5 ms](../../benches/sixteen-workers-lossy-5g-7.5ms.json),
+[eight workers and sixteen flows at 4.5 ms](../../benches/eight-workers-lossy-5g-4.5ms.json)):
 
 | Path, workers | `daemon` switches | Delivered L→R + R→L, round by round | CPU per daemon | Frames missing |
 | --- | --- | --- | --- | --- |
@@ -2454,7 +2454,7 @@ does not establish real-access performance.
 A `trace` build of the same tree ran the 7.5 ms point of the first look
 once and delivered 5.02 + 4.98 Gbit/s of 5.37 + 5.39 offered, with 4.9%
 and 5.6% of frames missing
-([controller series, cuts and counts](benches/sixteen-workers-lossy-5g-trace.txt)).
+([controller series, cuts and counts](../../benches/sixteen-workers-lossy-5g-trace.txt)).
 The path did what it was told: netem dropped 1.01% of what it carried and
 its queue never overflowed. The table sorts each 250 ms interval of the
 left sender's 20 s by what bound its controller in that interval:
@@ -2522,8 +2522,8 @@ before a send, against 25,437 and 53,522.
 
 A ladder of offered rates, 20 s each after the warm-up point, three
 rounds per arm
-([7.5 ms](benches/sixteen-workers-lossy-ladder-7.5ms.json),
-[4.5 ms](benches/sixteen-workers-lossy-ladder-4.5ms.json); the first
+([7.5 ms](../../benches/sixteen-workers-lossy-ladder-7.5ms.json),
+[4.5 ms](../../benches/sixteen-workers-lossy-ladder-4.5ms.json); the first
 default round at 7.5 ms failed in the harness and is left out):
 
 | Path | Offered each way | Default: delivered each way | Missing | Threshold 100: delivered | Missing |
@@ -2560,8 +2560,8 @@ each owner where it was 512. Nothing changes on the wire or per frame.
 
 The ladder again with the larger budget (`fs`), alone and with the loss
 threshold at 100, three rounds per arm
-([7.5 ms](benches/frame-scale-lossy-7.5ms.json),
-[4.5 ms](benches/frame-scale-lossy-4.5ms.json); the first default round
+([7.5 ms](../../benches/frame-scale-lossy-7.5ms.json),
+[4.5 ms](../../benches/frame-scale-lossy-4.5ms.json); the first default round
 at 7.5 ms again failed in the harness). Delivered Gbit/s each way, and
 frames missing:
 
@@ -2587,23 +2587,23 @@ larger budget:
 
 | Check | `4b9b3b5` | Its copy | Larger budget |
 | --- | --- | --- | --- |
-| Gate point, sixteen workers, 21 Gbit/s offered each way, total delivered ([first](benches/frame-scale-gate-1.json), [second](benches/frame-scale-gate-variants.json), [third, the committed binary](benches/frame-scale-gate-final.json)) | 40.28–40.71 Gbit/s in 14 runs | 39.71–40.72 in 11 | 39.89–40.70 in 12 |
-| Full-size efficiency point, CPU per delivered Gbit/s against `4b9b3b5`, six rounds ([results](benches/frame-scale-efficiency.json)) | | +0.2% and +0.4%, two copies | +0.9%, lower in 2 of 6 |
-| Four workers, 4.8 Gbit/s offered each way, ten rounds, total and CPU of both daemons ([results](benches/frame-scale-four-workers.json)) | 9.49 Gbit/s at 350% of a core | 9.50 at 347% | 9.50 at 346% and 347% |
+| Gate point, sixteen workers, 21 Gbit/s offered each way, total delivered ([first](../../benches/frame-scale-gate-1.json), [second](../../benches/frame-scale-gate-variants.json), [third, the committed binary](../../benches/frame-scale-gate-final.json)) | 40.28–40.71 Gbit/s in 14 runs | 39.71–40.72 in 11 | 39.89–40.70 in 12 |
+| Full-size efficiency point, CPU per delivered Gbit/s against `4b9b3b5`, six rounds ([results](../../benches/frame-scale-efficiency.json)) | | +0.2% and +0.4%, two copies | +0.9%, lower in 2 of 6 |
+| Four workers, 4.8 Gbit/s offered each way, ten rounds, total and CPU of both daemons ([results](../../benches/frame-scale-four-workers.json)) | 9.49 Gbit/s at 350% of a core | 9.50 at 347% | 9.50 at 346% and 347% |
 | Four workers, 8 Gbit/s offered, mean total of ten rounds | 14.08 | 13.88 | 13.96 with 16,384 frames, 14.03 with 32,768 |
-| Decision workload, 2 Gbit/s offered each way, total, three rounds ([results](benches/frame-scale-decision.json)) | 3.87–3.93 | 3.87–3.91 | 3.86–3.93 |
+| Decision workload, 2 Gbit/s offered each way, total, three rounds ([results](../../benches/frame-scale-decision.json)) | 3.87–3.93 | 3.87–3.91 | 3.86–3.93 |
 | Decision workload, 5 Gbit/s offered | 5.11–5.34 | 4.73–5.18 | 4.94–5.07 |
 
 The gate rows leave out runs that foreign load on the host disturbed. It
 shows as a worker of one daemon above 88% of a core where 81–84% is
 normal, and as 3–4 Gbit/s missing in one direction on every arm,
 `4b9b3b5` included: four runs of the second set, and
-[a fourth set](benches/frame-scale-gate-disturbed.json) for its first
+[a fourth set](../../benches/frame-scale-gate-disturbed.json) for its first
 ten minutes, which is not used at all.
 
 Two ways to keep a lane's backlog short under the larger budget were
 measured in the second gate set and rejected
-([patch](benches/unsent-wait-bound-rejected.patch)). A lane that refuses
+([patch](../../benches/unsent-wait-bound-rejected.patch)). A lane that refuses
 new reads once its oldest waiting frame has waited a quarter of the
 frame lifetime delivered 40.27 Gbit/s in total on average, and with
 half the lifetime 40.08, against 40.52 for `4b9b3b5` and 40.47 for the
@@ -2619,7 +2619,7 @@ a store, which changes nothing with one session.
 A lane acknowledges after 48 packets because 64 once overflowed the
 sender's report. One report per ACK removed that limit, so counts of 64,
 96 and 128 were built on `4b9b3b5` and run at the gate point, five
-rounds in rotation ([results](benches/ack-count-gate.json)). Six of the
+rounds in rotation ([results](../../benches/ack-count-gate.json)). Six of the
 twenty-five runs delivered under 39 Gbit/s in total, two of `4b9b3b5`,
 one of its copy and three of the count of 64, on a host that was
 disturbed all evening; they are left out.
@@ -2643,7 +2643,7 @@ where the larger counts were not measured.
 Four workers per daemon on the routed 7.5 ms path with 1% loss, sixteen
 QinQ flows of 1522-byte frames as 44-segment GSO, 20 s a point after a
 1 Gbit/s warm-up, two rounds on `a00f251`
-([results](benches/four-workers-lossy-gso.json)). Delivered Gbit/s each
+([results](../../benches/four-workers-lossy-gso.json)). Delivered Gbit/s each
 way:
 
 | `daemon` switches | 4 Gbit/s offered each way | 5.5 offered |
@@ -2659,7 +2659,7 @@ Each daemon uses 240–315% of its four cores, with its busiest worker at
 way at 8 offered, 13.9–14.1 in total. Most of the difference is the path
 emulation, which
 runs on the daemons' own cores. A profile build
-([counts](benches/routed-send-cost-profile.txt)) puts `sendmmsg` at 1,377
+([counts](../../benches/routed-send-cost-profile.txt)) puts `sendmmsg` at 1,377
 cycles per outer datagram on loopback and at 9,415 on the routed path,
 29% of a daemon's busy cycles on the decision workload: each datagram is
 segmented at the veth, forwarded through the router namespace and queued
@@ -2686,11 +2686,11 @@ The small-frame rows of November 12 again on `1f28d42`, with the same
 settings: sixteen flows, 64 segments per send, 20 s at 40 Mbit/s of
 payload per flow and then unlimited, distinct ports per direction, a
 1 GiB memory limit, four runs per row
-([64 bytes, eight workers](benches/small-frames-nov19-64-w8.json),
-[sixteen](benches/small-frames-nov19-64-w16.json),
-[60 bytes](benches/small-frames-nov19-60.json),
-[128](benches/small-frames-nov19-128.json),
-[128 with QinQ](benches/small-frames-nov19-128-qinq.json)). M frames/s
+([64 bytes, eight workers](../../benches/small-frames-nov19-64-w8.json),
+[sixteen](../../benches/small-frames-nov19-64-w16.json),
+[60 bytes](../../benches/small-frames-nov19-60.json),
+[128](../../benches/small-frames-nov19-128.json),
+[128 with QinQ](../../benches/small-frames-nov19-128-qinq.json)). M frames/s
 L→R / R→L:
 
 | Frame, workers | Request | Offered | Delivered | Missing % | Daemon CPU | Cores per M frames/s | Delivered on November 12 |
@@ -2717,15 +2717,15 @@ worker at 95–99% of a core. At 40M the eight-worker 64-byte row still
 loses 13–25% of its frames. The two directions have changed places there
 since November 12.
 
-A profile of that row ([worker lines](benches/small-frames-nov19-profile.txt))
+A profile of that row ([worker lines](../../benches/small-frames-nov19-profile.txt))
 shows where its load sits. Untagged UDP stays on the lane of the worker
 that reads it, and tun's hash gives the sixteen flows to the eight queues
 unevenly: two workers of each daemon are full, one of them with nearly
 two thirds of its time in transmit work, while three transmit nothing.
 Placing these flows through the balanced flow table instead, as QinQ
 flows are placed, was measured and rejected
-([eight workers](benches/small-frames-balanced-rejected-w8.json),
-[sixteen](benches/small-frames-balanced-rejected-w16.json), two rounds
+([eight workers](../../benches/small-frames-balanced-rejected-w8.json),
+[sixteen](../../benches/small-frames-balanced-rejected-w16.json), two rounds
 against `1f28d42` and its copy):
 
 | Workers, request | Reader's lane, M frames/s L→R / R→L | Balanced |
@@ -2746,10 +2746,10 @@ at 1.7 cores per million is 12.4 of the two daemons' sixteen cores.
 The decision matrix of November 12 on `1f28d42` with default settings:
 routed 4.5 ms path, bridged individual 1522-byte QinQ frames, four
 workers, 20 s points, four runs per row
-([sixteen flows](benches/decision-nov19-f16-l0.json),
-[with 0.1% loss](benches/decision-nov19-f16-l1.json),
-[four flows](benches/decision-nov19-f4-l0.json),
-[with 0.1% loss](benches/decision-nov19-f4-l1.json)):
+([sixteen flows](../../benches/decision-nov19-f16-l0.json),
+[with 0.1% loss](../../benches/decision-nov19-f16-l1.json),
+[four flows](../../benches/decision-nov19-f4-l0.json),
+[with 0.1% loss](../../benches/decision-nov19-f4-l1.json)):
 
 | Flows, outer loss, offered | Delivered L→R / R→L Gbit/s | Total, November 12 → now | Missing L→R / R→L | CPU per Gbit/s | p99 delay L→R / R→L |
 | --- | --- | --- | --- | --- | --- |
@@ -2789,7 +2789,7 @@ counts frames in the load tool's output and the busy CPU of the whole
 system, load generators and soft interrupts included. Its rates run a
 little above the report tool's, which measures a steady window. Two
 rounds of two arms each, 20 s a point
-([every point](benches/kernel-tunnel-comparison.txt)).
+([every point](../../benches/kernel-tunnel-comparison.txt)).
 
 Clean routed path, thirty-two QinQ flows of 1522-byte frames as
 44-segment GSO, sixteen daemon workers:
@@ -2853,7 +2853,7 @@ the peer's control lane to receive in place of a data lane, and
 `offload_frames` cuts what each frame costs every worker. Loopback,
 sixteen QinQ flows of 1522-byte frames as 44-segment GSO on `02d0367`,
 six rounds in rotation
-([results](benches/four-workers-switches-nov20.json)). Total Gbit/s
+([results](../../benches/four-workers-switches-nov20.json)). Total Gbit/s
 delivered, mean and range, and CPU per daemon:
 
 | Offered each way | Default, two arms | `rotate_lanes` | `offload_frames` | Both |
@@ -2866,7 +2866,7 @@ Each switch alone adds 14–21% past saturation. Together they add 42% at
 10 Gbit/s offered, and the busiest worker of a daemon is then at 82–96%
 of a core where it was at 98–99%. Below saturation the pair saves 18% of
 the CPU. A ladder above that, three rounds
-([results](benches/four-workers-switches-ladder-nov20.json)):
+([results](../../benches/four-workers-switches-ladder-nov20.json)):
 
 | Offered each way | Default: delivered each way | Both switches | CPU per daemon with both |
 | --- | --- | --- | --- |
@@ -2877,7 +2877,7 @@ the CPU. A ladder above that, three rounds
 So four workers carry 10 Gbit/s each way on loopback with both switches,
 at 85–90% of their four cores, where the default carries 6.5–7 with a
 quarter of its cores idle. On the routed 7.5 ms path with 1% loss, three rounds
-([results](benches/four-workers-switches-lossy-nov20.json)), the pair
+([results](../../benches/four-workers-switches-lossy-nov20.json)), the pair
 helps less, because the emulated router's cost there falls on every
 worker alike:
 
@@ -2888,15 +2888,15 @@ worker alike:
 | 7 | 2.35–3.05 | 2.85–3.44 | 3.12–3.38 |
 
 On the decision workload neither switch changes anything, three rounds
-([results](benches/four-workers-switches-decision-nov20.json)): its
+([results](../../benches/four-workers-switches-decision-nov20.json)): its
 frames arrive one by one, so there is nothing for an offload frame to
 carry, and all four workers are full already. At 5 Gbit/s offered each
 way the default delivers 4.63–5.06 Gbit/s in total, rotation 4.53–4.81
 and both 4.79–5.10.
 
 With more workers the pair still pays, on loopback, three rounds each
-([eight workers](benches/eight-workers-switches-nov20.json),
-[sixteen](benches/sixteen-workers-switches-nov20.json)):
+([eight workers](../../benches/eight-workers-switches-nov20.json),
+[sixteen](../../benches/sixteen-workers-switches-nov20.json)):
 
 | Workers, offered each way | Default: delivered each way | CPU per daemon | Both switches | CPU per daemon |
 | --- | --- | --- | --- | --- |
@@ -2925,19 +2925,19 @@ each against the old defaults on the same binary, `02d0367`.
 
 | Point | Old defaults | Both on |
 | --- | --- | --- |
-| Full-size efficiency point, CPU per delivered Gbit/s, six rounds ([results](benches/defaults-nov20-efficiency.json)) | 41.6%; a second arm −0.4% | 36.1%, −12.6%, lower in 6 of 6 |
-| Lossy efficiency point, the same ([results](benches/defaults-nov20-lossy-efficiency.json)) | 95.1%; a second arm −2.4% | 82.6%, −13.4%, lower in 6 of 6 |
+| Full-size efficiency point, CPU per delivered Gbit/s, six rounds ([results](../../benches/defaults-nov20-efficiency.json)) | 41.6%; a second arm −0.4% | 36.1%, −12.6%, lower in 6 of 6 |
+| Lossy efficiency point, the same ([results](../../benches/defaults-nov20-lossy-efficiency.json)) | 95.1%; a second arm −2.4% | 82.6%, −13.4%, lower in 6 of 6 |
 | Its worst-point frames missing, median | 0.07% and 0.03% | 0.04%, and never above 0.05% |
-| Sixteen workers, 1% loss, 6 Gbit/s offered each way for 60 s, three runs, 7.5 ms ([counts](benches/defaults-nov20-lossy-and-tcp.txt)) | 5.50–5.74 Gbit/s each way, 4.3–8.2% missing, 17.5 cores busy | 5.65–5.77, 3.8–5.8%, 16.1 cores |
+| Sixteen workers, 1% loss, 6 Gbit/s offered each way for 60 s, three runs, 7.5 ms ([counts](../../benches/defaults-nov20-lossy-and-tcp.txt)) | 5.50–5.74 Gbit/s each way, 4.3–8.2% missing, 17.5 cores busy | 5.65–5.77, 3.8–5.8%, 16.1 cores |
 | The same at 4.5 ms | 5.45–5.75, 4.2–9.2%, 17.2–18.3 cores | 5.65–5.80, 3.3–5.8%, 15.4–15.7 cores |
-| One bridged flow, 7.5 ms and 1% loss, 5 Gbit/s offered ([results](benches/defaults-nov20-one-flow.json)) | 0.95–1.17 Gbit/s each way | 0.98–1.15 |
+| One bridged flow, 7.5 ms and 1% loss, 5 Gbit/s offered ([results](../../benches/defaults-nov20-one-flow.json)) | 0.95–1.17 Gbit/s each way | 0.98–1.15 |
 | Eight TCP streams each way, eight workers, loopback, three runs | 20.4, 20.5 and 24.8 Gbit/s in total | 22.6, 28.1 and 34.3 |
 
 Small frames gain most, because sixty-four of them now travel as one
 offload frame. Sixteen flows, 64 segments per send, two rounds
-([64 bytes, eight workers](benches/defaults-nov20-small-64-w8.json),
-[sixteen](benches/defaults-nov20-small-64-w16.json),
-[128 bytes with QinQ](benches/defaults-nov20-small-128-qinq.json)).
+([64 bytes, eight workers](../../benches/defaults-nov20-small-64-w8.json),
+[sixteen](../../benches/defaults-nov20-small-64-w16.json),
+[128 bytes with QinQ](../../benches/defaults-nov20-small-128-qinq.json)).
 M frames/s L→R / R→L, and CPU of the two daemons:
 
 | Frame, workers, request | Old defaults | CPU | Both on | CPU |
@@ -2967,8 +2967,8 @@ Design section 14.2 proposes five runs of at least 60 s for each
 profile. Sixteen workers on `02d0367`, thirty-two QinQ flows of 1522-byte
 frames as 44-segment GSO, 6 Gbit/s offered each way for 60 s from a cold
 start, 1% loss, five runs per arm in rotation
-([7.5 ms](benches/sixteen-workers-lossy-60s-7.5ms.json),
-[4.5 ms](benches/sixteen-workers-lossy-60s-4.5ms.json)):
+([7.5 ms](../../benches/sixteen-workers-lossy-60s-7.5ms.json),
+[4.5 ms](../../benches/sixteen-workers-lossy-60s-4.5ms.json)):
 
 | Path | `daemon` switches | Delivered Gbit/s each way | Frames missing | CPU per daemon | Busiest worker |
 | --- | --- | --- | --- | --- | --- |
@@ -2997,7 +2997,7 @@ The same procedure at the first gate's point on `02d0367`: sixteen
 workers, thirty-two QinQ flows, a 60 s point at 4 Gbit/s each way and
 then 60 s at 21 offered, fifteen runs in a row, ten with default
 settings and five with `offload_frames`
-([results](benches/sixteen-workers-gate-60s-nov20.json); arms `def` and
+([results](../../benches/sixteen-workers-gate-60s-nov20.json); arms `def` and
 `def2` are the same). In the order they ran:
 
 | Start, UTC | Settings | Delivered L→R + R→L, Gbit/s | Frames missing | CPU of both daemons, % | Receive-socket overflows |
@@ -3030,7 +3030,7 @@ the margin over 20 Gbit/s stays at one to three percent when it does.
 
 The set again on `b2c88ec`, where offload frames and lane rotation are
 the default, with five runs that turn both off
-([results](benches/sixteen-workers-gate-60s-defaults-nov20.json)):
+([results](../../benches/sixteen-workers-gate-60s-defaults-nov20.json)):
 
 | Start, UTC | Settings | Delivered L→R + R→L, Gbit/s | Frames missing | CPU of both daemons, % | Receive-socket overflows |
 | --- | --- | --- | --- | --- | --- |
@@ -3077,7 +3077,7 @@ the router's veth, which no snapshot kept. With four workers at
 5.5 Gbit/s offered each way the ring dropped 25,000–30,000 datagrams per
 direction in a 20 s point, 0.6% on top of the configured 1%, and in
 runs: a lane lost 1.6–2.6% of its packets, a third to a half of them in
-runs of six or more ([runs](benches/routed-bed-loss-runs-nov20.txt)).
+runs of six or more ([runs](../../benches/routed-bed-loss-runs-nov20.txt)).
 The controller reads such a run as a round above its loss threshold, as
 it reads a receive-socket overflow. With sixteen workers, whose lanes
 are a quarter as busy, the ring dropped 3,400–8,200 of ten million
@@ -3104,7 +3104,7 @@ Three ways to take the path off the daemons' cores were tried.
   2.3–3.3 Gbit/s each way. Pinning a lane to a CPU needs the per-queue
   files. Not landed.
 - **A relay in user space**, `examples/path_relay.rs`, landed as
-  `OUTER_RELAY` ([benches/udp_load.md](benches/udp_load.md)). Each daemon
+  `OUTER_RELAY` ([benches/udp_load.md](udp-load-notes.md)). Each daemon
   sends to the relay. For each direction one spinning thread reads the
   sockets and decides every datagram's loss, and a second forwards the
   survivors after the delay. A segmented send crosses each veth as one
@@ -3115,16 +3115,16 @@ runs on the relay's forwarding CPU, and on a small box it would run on
 the daemon's cores. And the relay's own receive sockets are capped at
 416 KiB by this container, like the daemon's. The relay counts what the
 kernel drops there, in socket buffers of about fifteen datagrams
-([counts](benches/relay-counters-nov20.txt)): under 0.01% of the
+([counts](../../benches/relay-counters-nov20.txt)): under 0.01% of the
 datagrams in most points and 0.9% in the worst.
 
 Four workers on `b2c88ec`, sixteen QinQ flows of 1522-byte frames as
 44-segment GSO, 1% loss, 20 s points after a 1 Gbit/s warm-up, two
-rounds ([7.5 ms](benches/four-workers-relay-lossy-7.5ms-nov20.json),
-[4.5 ms](benches/four-workers-relay-lossy-4.5ms-nov20.json)). Delivered
+rounds ([7.5 ms](../../benches/four-workers-relay-lossy-7.5ms-nov20.json),
+[4.5 ms](../../benches/four-workers-relay-lossy-4.5ms-nov20.json)). Delivered
 Gbit/s each way over both directions of both rounds, and the same build
 on the netem bed for comparison
-([results](benches/four-workers-switches-lossy-nov20.json)):
+([results](../../benches/four-workers-switches-lossy-nov20.json)):
 
 | Path | Offered each way | Default | `loss_threshold_permille = 100` | Default on the netem bed |
 | --- | --- | --- | --- | --- |
@@ -3142,8 +3142,8 @@ That reader's CPU was the noisier one that evening, and the sets below
 use four other CPUs.
 
 Five 60 s runs from a cold start at 6 Gbit/s offered each way, default
-settings ([7.5 ms](benches/four-workers-relay-60s-7.5ms-nov20.json),
-[4.5 ms](benches/four-workers-relay-60s-4.5ms-nov20.json)):
+settings ([7.5 ms](../../benches/four-workers-relay-60s-7.5ms-nov20.json),
+[4.5 ms](../../benches/four-workers-relay-60s-4.5ms-nov20.json)):
 
 | Path | Delivered L→R, Gbit/s | Delivered R→L | Frames missing | CPU per daemon | Busiest worker | Relay overflow, of 2.0–2.2 M buffers |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -3157,7 +3157,7 @@ and number of cores. It is short of the gate by the receive softirq of
 the cores themselves and by a real line.
 
 Eight workers on the 7.5 ms path
-([results](benches/eight-workers-relay-lossy-nov20.json)) deliver
+([results](../../benches/eight-workers-relay-lossy-nov20.json)) deliver
 5.88–6.49 Gbit/s each way at 7 offered on 392–411% CPU, 7.54–8.27 at 9
 offered on 510–519%, and 6.5–7.8 at 11 offered.
 
@@ -3179,12 +3179,12 @@ Delivered Gbit/s each way, then the busiest worker:
 
 | Workload | Offered each way | Before | After |
 | --- | --- | --- | --- |
-| 7.5 ms and 1% loss through the relay, QinQ ([results](benches/two-workers-rotation-lossy-nov20.json)) | 3 | 1.75–2.09, 91–93% | 2.59–2.74, 80–91% |
+| 7.5 ms and 1% loss through the relay, QinQ ([results](../../benches/two-workers-rotation-lossy-nov20.json)) | 3 | 1.75–2.09, 91–93% | 2.59–2.74, 80–91% |
 | | 4 | 1.94–2.03, 96–97% | 2.54–2.73, 90–92% |
-| Loopback, QinQ ([results](benches/two-workers-rotation-loopback-nov20.json)) | 4 | 3.75–3.95, 84–91% | 3.95–3.96, 56–64% |
+| Loopback, QinQ ([results](../../benches/two-workers-rotation-loopback-nov20.json)) | 4 | 3.75–3.95, 84–91% | 3.95–3.96, 56–64% |
 | | 5 | 3.61–3.80, 95–97% | 4.94–4.95, 75–80% |
-| Loopback, untagged, odd cookie ([results](benches/two-workers-rotation-untagged-nov20.json)) | 5 | 4.94–4.95, 69–73% | 4.94–4.95, 68–73% |
-| Loopback, untagged, even cookie ([results](benches/two-workers-rotation-untagged-even-cookie-nov20.json)) | 5 | 3.47–4.04, 96–97% | 4.93–4.95, 70–72% |
+| Loopback, untagged, odd cookie ([results](../../benches/two-workers-rotation-untagged-nov20.json)) | 5 | 4.94–4.95, 69–73% | 4.94–4.95, 68–73% |
+| Loopback, untagged, even cookie ([results](../../benches/two-workers-rotation-untagged-even-cookie-nov20.json)) | 5 | 3.47–4.04, 96–97% | 4.93–4.95, 70–72% |
 
 Two workers now deliver 2.5–2.7 Gbit/s each way on the lossy path where
 they delivered 1.8–2.1, and on loopback they carry 5 Gbit/s each way
@@ -3206,7 +3206,7 @@ tests each on Linux 6.8 and 7.0.
 The relay bed applies delay and loss separately, which netem's own cost
 never allowed. The same offer through it on `54eb67f`, sixteen QinQ
 flows as 44-segment GSO, the second of two 20 s points
-([rows](benches/delay-cost-factorial-nov20.txt)):
+([rows](../../benches/delay-cost-factorial-nov20.txt)):
 
 | Path | Four workers, 4 Gbit/s each way | Two workers, 2 Gbit/s each way |
 | --- | --- | --- |
@@ -3223,7 +3223,7 @@ daemon delivers three quarters of its offer or less with its workers
 half idle.
 
 Where the delay goes was read from a profile build with `service_sender`
-split ([patch](benches/profile-sender-spots-diagnostic.patch)), two
+split ([patch](../../benches/profile-sender-spots-diagnostic.patch)), two
 workers at 2 Gbit/s each way. The transmitting worker's busy cycles go
 from 21.7 to 37.8 ×10⁹ over the run. Applying ACKs to the sent history
 goes from 130 to 585 cycles per acknowledged packet, and applying
@@ -3246,8 +3246,8 @@ default limit have no room and keep 64, so no configuration that
 started before fails to start or loses slots.
 
 The larger pool alone was not safe under loss (arm `pool` in
-[four workers](benches/offload-pool-four-workers-1pct-nov20.json),
-[two workers](benches/offload-pool-two-workers-1pct-nov20.json)). At 1%
+[four workers](../../benches/offload-pool-four-workers-1pct-nov20.json),
+[two workers](../../benches/offload-pool-two-workers-1pct-nov20.json)). At 1%
 loss four workers used 212–220% CPU at 4 offered where they used
 222–230%, but two workers delivered 2.15–2.33 Gbit/s each way at 3
 offered where they delivered 2.53–2.68, and receivers refused
@@ -3263,15 +3263,15 @@ down to 64, and each offload frame released whole raises it by one. At
 1% loss the allowance stays at 64, the old bound, and at 0.1% near two
 hundred. A cap on the count of holed frames was tried first (arm `new`
 in the two files above, and
-[eight against sixteen](benches/offload-hole-caps-two-workers-nov20.json)).
+[eight against sixteen](../../benches/offload-hole-caps-two-workers-nov20.json)).
 It cost two workers 3–4% at 1% loss, because the sender learns of a hole
 a round trip late and a count of known holes does not bound the frames
 in flight.
 
 The landed build against `54eb67f`, four workers at 7.5 ms through the
 relay, two rounds on November 25
-([no loss](benches/offload-allowance-clean-nov25.json),
-[0.1%](benches/offload-allowance-0.1pct-nov25.json)):
+([no loss](../../benches/offload-allowance-clean-nov25.json),
+[0.1%](../../benches/offload-allowance-0.1pct-nov25.json)):
 
 | Loss | Offered each way | CPU per daemon before | After | Delivered each way before | After |
 | --- | --- | --- | --- | --- | --- |
@@ -3286,14 +3286,14 @@ offered and 0.1% loss it delivers 5.66–6.39 Gbit/s each way where the
 old build delivered 5.42–5.62. On November 20, when this machine was
 quieter, the pool with the cap of eight had saved 11–12% on the clean
 path and 6–7% at 0.1%
-([no loss](benches/offload-pool-cap-clean-nov20.json),
-[0.1%](benches/offload-pool-cap-0.1pct-nov20.json)). The allowance gives
+([no loss](../../benches/offload-pool-cap-clean-nov20.json),
+[0.1%](../../benches/offload-pool-cap-0.1pct-nov20.json)). The allowance gives
 part of that back on this bed, whose capped receive sockets hole frames
 without any path loss.
 
 At 1% loss the build behaves as before. Two workers at 3 Gbit/s offered
 deliver 2.54–2.72 each way against 2.55–2.67
-([results](benches/offload-allowance-two-workers-1pct-nov25.json), right
+([results](../../benches/offload-allowance-two-workers-1pct-nov25.json), right
 to left; another tenant starved the relay's other reader that day, and
 the left-to-right rows of both arms are void).
 
@@ -3306,11 +3306,11 @@ suites pass with it: 127 tests each on Linux 6.8 and 7.0.
 
 The first runs between two hosts on different access lines of the target
 network, one daemon on each, started by `benches/pair_side.sh`
-([benches/udp_load.md](benches/udp_load.md)). The path has an MTU of
+([benches/udp_load.md](udp-load-notes.md)). The path has an MTU of
 1500 and an idle round trip of 7.0–8.2 ms. A trace build at 3 Gbit/s
 read a minimum RTT of 7.7 ms and lost 0.01–0.02% of its datagrams, in
 ones and twos and a few runs of three to five
-([runs](benches/real-path-loss-runs-nov25.txt)). That is the path's own
+([runs](../../benches/real-path-loss-runs-nov25.txt)). That is the path's own
 loss, a hundredth of the 1% the lossy rows above use.
 
 Neither host is the box the gate names. Both are containers with eight
@@ -3331,9 +3331,9 @@ interface refuses it.
 Sixteen QinQ flows of 1522-byte frames as 44-segment GSO, 20 s points
 after a 1 Gbit/s point, the build of the entry above with default
 settings, two rounds for four workers
-([two workers](benches/real-path-two-workers-nov25.json),
-[four](benches/real-path-four-workers-nov25.json),
-[eight](benches/real-path-eight-workers-nov25.json)). With eight workers
+([two workers](../../benches/real-path-two-workers-nov25.json),
+[four](../../benches/real-path-four-workers-nov25.json),
+[eight](../../benches/real-path-eight-workers-nov25.json)). With eight workers
 the load processes share the workers' CPUs. Delivered is the offer less
 the frames missing:
 
@@ -3367,7 +3367,7 @@ What the rows say:
 - **The plane allowance of the entry above changes nothing here.** In two
   rounds of 10 s points both builds deliver 3.4–3.6 Gbit/s left to right
   by the report's window at 4 offered
-  ([results](benches/real-path-allowance-ab-nov25.json)): the kernel
+  ([results](../../benches/real-path-allowance-ab-nov25.json)): the kernel
   path decides, and user space is a fifth of the sending workers' time.
 
 So the first real-path numbers are set by the two hosts more than by the
@@ -3389,7 +3389,7 @@ Four workers, sixteen QinQ flows of 1522-byte frames as 44-segment GSO,
 10 s points, `eb0f845` with default settings.
 
 Both directions loaded, two rounds
-([results](benches/real-path-loss-scan-ab-nov26.json), the `old` rows):
+([results](../../benches/real-path-loss-scan-ab-nov26.json), the `old` rows):
 
 | Offered each way, Gbit/s | Left to right: delivered | Right to left: delivered | Left daemon CPU | Right daemon CPU |
 | --- | --- | --- | --- | --- |
@@ -3400,8 +3400,8 @@ Both directions loaded, two rounds
 
 One direction loaded and 16 Mbit/s the other way, a trace build of the
 same source
-([left to right](benches/real-path-left-to-right-nov26.json),
-[right to left](benches/real-path-right-to-left-nov26.json)):
+([left to right](../../benches/real-path-left-to-right-nov26.json),
+[right to left](../../benches/real-path-right-to-left-nov26.json)):
 
 | Direction | Offered, Gbit/s | Delivered | Missing | Sender CPU, busiest worker | Receiver CPU |
 | --- | --- | --- | --- | --- | --- |
@@ -3425,7 +3425,7 @@ limit.
 it limits plain UDP the same way.** With the daemon out of the picture,
 `udp_load` sent sixteen UDP flows on distinct ports from one host's outer
 address to the other's
-([all runs](benches/real-path-plain-udp-nov26.txt)):
+([all runs](../../benches/real-path-plain-udp-nov26.txt)):
 
 | Plain UDP, payload Gbit/s | Offered | Delivered | Lost |
 | --- | --- | --- | --- |
@@ -3538,11 +3538,11 @@ the first change alone, "all" the three together:
 
 | Workers, loss | Offered each way, Gbit/s | Old: delivered, missing | New: delivered, missing | Old CPU per daemon | New CPU per daemon |
 | --- | --- | --- | --- | --- | --- |
-| 2, none ([results](benches/loss-scan-pacing-two-workers-nov26.json)) | 3 | 2.96, 0.0–0.2% | scan 2.95–2.96, 0.2–0.4%; with pacing 2.96, 0.0–0.2% | 116–125% | 92–103% |
-| 4, 0.1% ([results](benches/loss-scan-four-workers-0.1pct-nov25.json)) | 5.5 | 5.32–5.37, 1.1–2.0% | scan 5.35–5.37, 1.1–1.4% | 269–283% | 247–252% |
+| 2, none ([results](../../benches/loss-scan-pacing-two-workers-nov26.json)) | 3 | 2.96, 0.0–0.2% | scan 2.95–2.96, 0.2–0.4%; with pacing 2.96, 0.0–0.2% | 116–125% | 92–103% |
+| 4, 0.1% ([results](../../benches/loss-scan-four-workers-0.1pct-nov25.json)) | 5.5 | 5.32–5.37, 1.1–2.0% | scan 5.35–5.37, 1.1–1.4% | 269–283% | 247–252% |
 | | 7 | 5.59–6.12, 11–19% | scan 6.39–6.73, 2.5–7.6% | 321–330% | 301–307% |
-| 2, 1% ([results](benches/loss-scan-two-workers-1pct-nov26.json)) | 2 | 1.83–1.97, 0.4–7.6% | scan 1.94–1.97, 0.3–1.6% | 97–106% | 86–95% |
-| 4, 1% ([results](benches/sender-changes-relay-1pct-nov26.json)) | 3 | 2.94–2.96, 0.1–0.9% | all 2.92–2.96, 0.1–1.6% | 169–192% | 145–165% |
+| 2, 1% ([results](../../benches/loss-scan-two-workers-1pct-nov26.json)) | 2 | 1.83–1.97, 0.4–7.6% | scan 1.94–1.97, 0.3–1.6% | 97–106% | 86–95% |
+| 4, 1% ([results](../../benches/sender-changes-relay-1pct-nov26.json)) | 3 | 2.94–2.96, 0.1–0.9% | all 2.92–2.96, 0.1–1.6% | 169–192% | 145–165% |
 | | 4 | 3.92–3.95, 0.0–0.7% | all 3.90–3.95, 0.1–1.2% | 228–247% | 204–216% |
 
 Delivery is the same within the bed's noise and the daemons use 6–20%
@@ -3553,35 +3553,35 @@ drops 35–268, and the pacing credit brings that to 52–233. In five
 earlier four-worker rounds at 1% loss and 3 offered the scan alone read
 0.3–1.6% missing left to right against the old build's 0.1–0.3%, and
 0.0–4.6% against 0.0–3.2% the other way
-([first](benches/loss-scan-four-workers-1pct-ramp-nov26.json),
-[second](benches/loss-scan-four-workers-1pct-nov26.json)); three rounds
+([first](../../benches/loss-scan-four-workers-1pct-ramp-nov26.json),
+[second](../../benches/loss-scan-four-workers-1pct-nov26.json)); three rounds
 of the scan against the scan with pacing read 0.0–1.3% and 0.2–1.2%
-([results](benches/loss-scan-pacing-four-workers-1pct-nov26.json)), and
+([results](../../benches/loss-scan-pacing-four-workers-1pct-nov26.json)), and
 the row above, with all three, shows no such gap. On loopback, where no
 pass was ever long, old and new are the same: four workers deliver
 2.97 Gbit/s each way at 3 offered with nothing missing at 110–113% per
-daemon ([results](benches/sender-changes-loopback-nov26.json)).
+daemon ([results](../../benches/sender-changes-loopback-nov26.json)).
 
 Real path, four workers, 10 s points:
 
 | Run | Old | New |
 | --- | --- | --- |
-| Both ways at 3 and 4 offered, two rounds ([scan](benches/real-path-loss-scan-ab-nov26.json)): left to right | 2.85–2.86, 3.78–3.79 | scan 2.74–2.86, 3.62–3.78 |
+| Both ways at 3 and 4 offered, two rounds ([scan](../../benches/real-path-loss-scan-ab-nov26.json)): left to right | 2.85–2.86, 3.78–3.79 | scan 2.74–2.86, 3.62–3.78 |
 | Same, daemon CPU left and right at 4 offered | 223–228%, 192–207% | scan 209–213%, 175–177% |
-| Right to left alone at 3 offered, three rounds ([scan](benches/real-path-loss-scan-lossy-direction-nov26.json)) | 1.56–1.69, sender 98–105% | scan 1.57–1.72, sender 80–96% |
-| Left to right alone at 6 offered, two rounds ([pacing](benches/real-path-pacing-credit-one-way-nov26.json)) | scan 4.71–5.04, 11–18% missing | with pacing 5.36–5.41, 6% missing |
-| Left to right alone, first point of a session at 5 offered ([startup](benches/real-path-startup-fix-nov26.json)) | 4.38–4.57, 4.6–8.6% missing | all 4.78, 0.1% missing |
+| Right to left alone at 3 offered, three rounds ([scan](../../benches/real-path-loss-scan-lossy-direction-nov26.json)) | 1.56–1.69, sender 98–105% | scan 1.57–1.72, sender 80–96% |
+| Left to right alone at 6 offered, two rounds ([pacing](../../benches/real-path-pacing-credit-one-way-nov26.json)) | scan 4.71–5.04, 11–18% missing | with pacing 5.36–5.41, 6% missing |
+| Left to right alone, first point of a session at 5 offered ([startup](../../benches/real-path-startup-fix-nov26.json)) | 4.38–4.57, 4.6–8.6% missing | all 4.78, 0.1% missing |
 | The 16 Mbit/s flow the other way in that point | 42–95% missing | all 0.0% missing |
-| Twelve lanes, right to left alone at 3 and 4 offered ([first](benches/real-path-twelve-lanes-nov26.json), [second](benches/real-path-twelve-lanes-both-nov26.json)) | 0.00–0.01 in two runs of three | all 1.69–1.75, 1.76–1.79 |
+| Twelve lanes, right to left alone at 3 and 4 offered ([first](../../benches/real-path-twelve-lanes-nov26.json), [second](../../benches/real-path-twelve-lanes-both-nov26.json)) | 0.00–0.01 in two runs of three | all 1.69–1.75, 1.76–1.79 |
 | Twelve lanes, left to right alone at 3 and 4 offered (the second file) | not run | all 2.87, 3.83 |
-| Both ways, all three against old, two rounds ([results](benches/real-path-sender-changes-nov26.json)): left to right at 3, a session's first point | 2.63–2.70, 4.8–7.9% missing | all 2.86, 0.0% missing |
+| Both ways, all three against old, two rounds ([results](../../benches/real-path-sender-changes-nov26.json)): left to right at 3, a session's first point | 2.63–2.70, 4.8–7.9% missing | all 2.86, 0.0% missing |
 | Same, at 4 offered | 3.74–3.77, 0.0–0.2% missing | all 3.50–3.71, 0.6–7.7% missing |
 | Same, at 5 offered | 3.52–4.32, 8.5–25.5% missing | all 4.51–4.66, 0.8–4.0% missing |
 | Same, right to left at 3, 4 and 5 offered | 1.36–1.45, 1.40–1.54, 0.89–1.16 | all 1.53, 1.37–1.51, 1.29–1.33 |
 
 With the pacing credit and both directions loaded, two rounds read the
 same as the scan alone within that day's noise
-([results](benches/real-path-pacing-credit-both-ways-nov26.json)). After
+([results](../../benches/real-path-pacing-credit-both-ways-nov26.json)). After
 the third change a trace shows both controllers still in Startup when
 the first point begins, twelve seconds after the handshake.
 
@@ -3589,7 +3589,7 @@ One thing these runs show and do not fix: on the relay bed's 1% path a
 new session's first point sometimes loses several percent while Startup
 ends on random loss below the offered rate (5.2% in one of two rounds
 here, and 39% in one earlier run of the old build). That ramp is listed
-in ROADMAP.md.
+in roadmap-log.md.
 
 ## The real path with UDP hashed by ports, and where its CPU goes (November 26)
 
@@ -3598,9 +3598,9 @@ ports as well as addresses. `836057a`, four workers, 10 s points.
 
 | Right to left | Before | After |
 | --- | --- | --- |
-| Plain UDP at 3, 4, 5 offered ([runs](benches/real-path-plain-udp-nov26.txt)) | 2.33, 2.67, 2.75 | 2.97, 3.85, 4.32 with 1.0%, 3.8%, 13.6% lost |
-| Daemon alone at 3, 4, 5 offered ([four and twelve lanes](benches/real-path-port-hash-right-to-left-nov26.json), [again](benches/real-path-port-hash-loss-threshold-nov26.json)) | 1.93 | 2.53–2.73, 2.83–2.93, 2.67–2.74 |
-| Daemon with both directions loaded, at 3 offered ([results](benches/real-path-port-hash-both-ways-nov26.json)) | 1.36–1.58 | 2.20–2.42 |
+| Plain UDP at 3, 4, 5 offered ([runs](../../benches/real-path-plain-udp-nov26.txt)) | 2.33, 2.67, 2.75 | 2.97, 3.85, 4.32 with 1.0%, 3.8%, 13.6% lost |
+| Daemon alone at 3, 4, 5 offered ([four and twelve lanes](../../benches/real-path-port-hash-right-to-left-nov26.json), [again](../../benches/real-path-port-hash-loss-threshold-nov26.json)) | 1.93 | 2.53–2.73, 2.83–2.93, 2.67–2.74 |
+| Daemon with both directions loaded, at 3 offered ([results](../../benches/real-path-port-hash-both-ways-nov26.json)) | 1.36–1.58 | 2.20–2.42 |
 
 The three data lanes now arrive on three cores of the receiving machine.
 Plain UDP's sixteen flows lose alike, 0.7–1.3% each at 3 offered and
@@ -3655,8 +3655,8 @@ coalescing costs. Two workers at 2 Gbit/s each way over 7.5 ms use
 69–70% of a core per daemon, 17.6% of a core for each Gbit/s carried in
 or out, where the real-path hosts need 46% to send one and 31% to
 receive it. One datagram out and one in cost 7,020 busy cycles
-([breakdown](benches/cycle-breakdown-nov26.txt),
-[results](benches/sender-spots-relay-nov26.json)):
+([breakdown](../../benches/cycle-breakdown-nov26.txt),
+[results](../../benches/sender-spots-relay-nov26.json)):
 
 | Where | Cycles | |
 | --- | --- | --- |
@@ -3697,7 +3697,7 @@ where the kernel can see the daemon's socket.
 relay bed had been handing trains over whole, which no card does, and
 that hid everything below. Profile build of `836057a`, two workers,
 7.5 ms, 2 Gbit/s each way, all delivered
-([numbers](benches/subif-receive-cost-nov26.txt)):
+([numbers](../../benches/subif-receive-cost-nov26.txt)):
 
 | The daemon's sockets are | Daemon CPU, left and right | Busiest worker | Cycles a datagram in the socket read | in `sendmmsg` |
 | --- | --- | --- | --- | --- |
@@ -3731,9 +3731,9 @@ it needs the box.
 Both real-path hosts are containers on macvlan, the second shape above,
 and their machines' cards were then set to `rx-udp-gro-forwarding`.
 Same builds as the entries above, four workers, 10 s points
-([both ways](benches/real-path-gro-forwarding-both-ways-nov26.json),
-[one way](benches/real-path-gro-forwarding-left-to-right-nov26.json),
-[cycles](benches/cycle-breakdown-nov26.txt)).
+([both ways](../../benches/real-path-gro-forwarding-both-ways-nov26.json),
+[one way](../../benches/real-path-gro-forwarding-left-to-right-nov26.json),
+[cycles](../../benches/cycle-breakdown-nov26.txt)).
 
 | | Before | After |
 | --- | --- | --- |
@@ -3765,8 +3765,8 @@ the left host, 3.5 µs a datagram in `sendmmsg`, against 22.5% to receive
 one.
 
 Those two settings were then made on both cards
-([both ways](benches/real-path-napi-defer-both-ways-nov26.json),
-[one way](benches/real-path-napi-defer-left-to-right-nov26.json)):
+([both ways](../../benches/real-path-napi-defer-both-ways-nov26.json),
+[one way](../../benches/real-path-napi-defer-left-to-right-nov26.json)):
 
 | | Forwarding alone | With the poll settings |
 | --- | --- | --- |
@@ -3794,7 +3794,7 @@ transmitting each datagram at a card that cannot segment UDP itself.
 **The target's card family.** The right host's card uses the `mlx4`
 driver, as one target box does, so its rows are that card's on fast
 cores. One direction at 2 Gbit/s offered, 1.91 delivered, the rest of the
-path idle (profile build; [cycles](benches/cycle-breakdown-nov26.txt)):
+path idle (profile build; [cycles](../../benches/cycle-breakdown-nov26.txt)):
 
 | | Sending from the `mlx4` host | Sending from the other host |
 | --- | --- | --- |
@@ -3828,9 +3828,9 @@ pseudowire in the kernel: each frame gets a tunnel header, and a
 reassemble. `benches/pair_side.sh` gained `KERNEL_TUNNEL=l2tp` for it
 (`L2TP_ENCAP=ip` or `udp`). Same hosts and settings as the entry above,
 sixteen QinQ flows, both directions loaded alike, 10 s points, one round
-([all rows](benches/real-path-l2tp-comparison-nov26.txt),
-[daemon, single frames](benches/real-path-l2tp-comparison-unquic-frames-nov26.json),
-[daemon, trains](benches/real-path-l2tp-comparison-unquic-gso-nov26.json)).
+([all rows](../../benches/real-path-l2tp-comparison-nov26.txt),
+[daemon, single frames](../../benches/real-path-l2tp-comparison-unquic-frames-nov26.json),
+[daemon, trains](../../benches/real-path-l2tp-comparison-unquic-gso-nov26.json)).
 
 The tunnel device takes no segmentation offload, so the load tool has to
 send it frames one by one, where the daemon's TAP takes 44-segment
@@ -3891,7 +3891,7 @@ half to two thirds of the pseudowire's visible CPU and goes on to
 tunnel, the same number of streams each way at once, no rate limit. Same
 hosts, settings and build as the entries above, 10 s runs, one round; the
 daemon's rows are the second run on a session, after its start
-([all rows](benches/real-path-tcp-nov26.txt)). Received Gbit/s, left to
+([all rows](../../benches/real-path-tcp-nov26.txt)). Received Gbit/s, left to
 right and right to left:
 
 | Streams each way | Through the daemon | Daemon CPU, left and right | Direct, no tunnel | Through the L2TPv3 pseudowire |
@@ -3945,7 +3945,7 @@ only then polls. A turn that took in nothing, a turn with work pending and
 a turn whose read came back full behave as before.
 
 Relay bed, two workers, single frames, no loss, one round
-([rows](benches/turn-hold-single-frames-nov27.json)); daemon CPU on the left
+([rows](../../benches/turn-hold-single-frames-nov27.json)); daemon CPU on the left
 and right side as a share of one core, and the median one-way delay:
 
 | Hold | 0.5 Gbit/s each way | 1 Gbit/s each way | Median delay at 0.5, 1 |
@@ -3957,7 +3957,7 @@ and right side as a share of one core, and the median one-way delay:
 
 Delivery and loss do not change. With 1% loss on the same bed, 0.5 Gbit/s
 each way, four rounds of two points
-([rows](benches/turn-hold-lossy-single-frames-nov27.json)), 200 µs takes the
+([rows](../../benches/turn-hold-lossy-single-frames-nov27.json)), 200 µs takes the
 daemons from 76–80% and 73–76% of a core to 66–69% and 63–65%, and loses
 0.21% of frames at the mean against 0.59% without it; single points range
 from 0.0% to 0.8% with the hold and from 0.1% to 1.7% without, so the hold
@@ -3973,7 +3973,7 @@ and under the hold it could receive only eight units every 200 µs. On the
 relay bed, where the rows above were taken with that form, a unit is a
 whole train and nothing showed. Across the real path
 (four workers, the settings of the entries above;
-[rows](benches/turn-hold-real-path-nov27.txt)) at 1.5 and 2 Gbit/s of
+[rows](../../benches/turn-hold-real-path-nov27.txt)) at 1.5 and 2 Gbit/s of
 single frames each way, 5 of 16 points with that form lost 6–22% of their
 frames, against none above 2.1% in 10 points without the hold. A read that
 comes back full now counts the turn as large, on the sockets and on the TAP.
@@ -3991,19 +3991,19 @@ same batches, daemon CPU on the left and right host:
 The hold costs 15–30% less CPU at every rate, and 44-segment trains at
 1 Gbit/s each way cost the same with it and without (66–71% and 48–59%
 against 66% and 54–55%). On the relay bed with every datagram separate on
-the wire ([rows](benches/turn-hold-fixed-local-nov27.json)) it takes 1 Gbit/s
+the wire ([rows](../../benches/turn-hold-fixed-local-nov27.json)) it takes 1 Gbit/s
 each way from 145–148% and 137–138% of a core to 109–111% and 103–105%.
 
 Trains at 3 Gbit/s offered each way, above what the right-to-left
 direction carries, deliver 4.91–5.71 Gbit/s in total with the hold and
 5.14–5.75 without in six rounds: 4% less at the mean, inside the spread
 between rounds. TCP through the tunnel, four iperf3 streams each way, six
-runs ([rows](benches/turn-hold-tcp-nov27.txt)), gets 2.5–3.3 Gbit/s left to
+runs ([rows](../../benches/turn-hold-tcp-nov27.txt)), gets 2.5–3.3 Gbit/s left to
 right and 2.6–3.5 right to left with the hold, and 1.9–4.1 and 1.8–3.8
 without; the totals average 6.0 and 5.8.
 
 **What is left is the kernel's.** A `profile` build on the relay bed with
-the hold on ([rows](benches/turn-hold-profile-nov27.txt)) spends 41–43% of
+the hold on ([rows](../../benches/turn-hold-profile-nov27.txt)) spends 41–43% of
 its busy cycles writing frames to the TAP, 25–26% reading them from it,
 14–18% packing and sending datagrams, 6% reading its sockets and 1–2%
 polling. That is over nine tenths in phases that are one kernel call after
@@ -4040,7 +4040,7 @@ the left side never reads (82 in one 100 ms stretch, none read), while
 ACKs the other way arrive. In clean points neither direction loses a byte;
 in the stalled point the right-to-left direction lost 2.0 MB. Then plain
 UDP, no daemon, 1 Gbit/s right to left in sixteen flows for 300 s
-([rows](benches/real-path-plain-udp-outage-nov27.txt)): 0.367% lost, and
+([rows](../../benches/real-path-plain-udp-outage-nov27.txt)): 0.367% lost, and
 every flow lost the same 5,841–6,000 of its 1.61 million datagrams, 1.1 s
 of traffic, with nothing reordered and no socket overflow. A 60 s run
 twelve minutes earlier lost nothing. So that direction of the path, or the
@@ -4094,7 +4094,7 @@ loaded runs and that idle one put 21 events at fixed seconds in the 1,530 s
 of the half hour they covered. A fourth pass, echoes only, tested that: it
 covered seven of those seconds one cycle after the longer loaded run, and
 all seven events came, each within 0.5 s of its second, from both endpoints
-at once ([rows](benches/real-path-plain-udp-outage-nov27.txt)). The left
+at once ([rows](../../benches/real-path-plain-udp-outage-nov27.txt)). The left
 side, its gateway and the receiving machine take no part in it. The left
 gateway's own echoes were late once in three of the four passes, by up to
 317 ms, at times that match none of the events. What the right gateway does
@@ -4114,7 +4114,7 @@ in place of 200.
 **A path's delay no longer costs the sender.** On November 20 a 7.5 ms
 round trip took two workers at 2 Gbit/s each way from 65–67% of a core to
 95%. The same offer on the current build
-([rows](benches/delay-cost-nov27.txt)): 64–65% and 63% without delay,
+([rows](../../benches/delay-cost-nov27.txt)): 64–65% and 63% without delay,
 65–67% and 62–64% with it. In the split of `service_sender`, applying ACKs
 to the sent history costs 69 cycles per packet sent without delay and 74
 with it, where it cost 130 and 585, and applying acknowledged pieces to
@@ -4136,7 +4136,7 @@ trains ([below](#where-a-daemons-cpu-time-goes-sampled-november-27)).
 **Idle, a daemon costs nothing that can be measured.** A pair joined over
 loopback, four workers each, one session, no traffic: 0.03% of a core, with
 the main thread waking twenty times a second and the workers ten times or
-fewer ([rows](benches/tap-cost-ring-writes-nov27.txt)).
+fewer ([rows](../../benches/tap-cost-ring-writes-nov27.txt)).
 
 **The one kernel entry per frame that is left is the TAP write. Batching
 it through the ring saves 4–6% on the relay bed and costs 3–5% on the real
@@ -4146,7 +4146,7 @@ with others of its flow is written with one `writev` call. On the profile
 run of the entry above, 838,347 write calls delivered 848,411 frames.
 `benches/tap_cost.rs` now times the same writes submitted through the
 io_uring ring that already carries the reads
-([rows](benches/tap-cost-ring-writes-nov27.txt)):
+([rows](../../benches/tap-cost-ring-writes-nov27.txt)):
 
 | Frames per submission | Plain `writev`, one call each | Through the ring |
 | --- | --- | --- |
@@ -4161,12 +4161,12 @@ write stops those behind it, gives part of that back (2.32–2.74 µs at
 eight).
 
 A build that did this
-([patch](benches/ring-writes-single-frames-rejected.patch)) wrote three or
+([patch](../../benches/ring-writes-single-frames-rejected.patch)) wrote three or
 more leading frames that each go out alone with one submission, unlinked,
 and kept the plain call for one or two. Relay bed, two workers, 7.5 ms,
 single frames, six rounds with the arms rotating, against the build before
 it and against that build a second time as the noise reference
-([rows](benches/ring-writes-single-frames-nov27.json)); CPU of the left and
+([rows](../../benches/ring-writes-single-frames-nov27.json)); CPU of the left and
 right daemon as a share of one core:
 
 | Offered each way | Before | Before, again | Ring writes |
@@ -4176,16 +4176,16 @@ right daemon as a share of one core:
 
 That is 6% and 5% less on the left daemon and 4% on the right, with
 delivery, loss and delay unchanged and trains costing the same
-([rows](benches/ring-writes-trains-nov27.json)). At 1 Gbit/s the left
+([rows](../../benches/ring-writes-trains-nov27.json)). At 1 Gbit/s the left
 daemon made 390,109 write calls in a point where the build before made
 1,405,047. With four workers on the same bed
-([rows](benches/ring-writes-four-workers-nov27.json)) it saved 3% at
+([rows](../../benches/ring-writes-four-workers-nov27.json)) it saved 3% at
 0.5 Gbit/s and nothing at 1 Gbit/s, and thresholds of four, six and eight
 frames saved less
-([two workers](benches/ring-writes-two-workers-thresholds-nov27.json)).
+([two workers](../../benches/ring-writes-two-workers-thresholds-nov27.json)).
 
 Across the real path, four workers, it cost CPU
-([rows](benches/ring-writes-hold-300-real-path-nov27.txt)). CPU of the left
+([rows](../../benches/ring-writes-hold-300-real-path-nov27.txt)). CPU of the left
 and right daemon in the points no stall touched; the first set has the
 threshold of three, the second a threshold of four and a path that skips
 itself when fewer frames are ready, with the build before measured twice:
@@ -4222,9 +4222,9 @@ daemon's CPU, and it was not built.
 **More workers and lanes than the load needs cost a daemon up to two thirds
 more CPU on single frames.** The same offers as above, the build before
 ring writes, hold 200 µs
-([two lanes](benches/lane-count-two-lanes-four-workers-nov27.json),
-[three](benches/lane-count-three-lanes-four-workers-nov27.json),
-[four](benches/ring-writes-four-workers-nov27.json), arm `base`); CPU of the
+([two lanes](../../benches/lane-count-two-lanes-four-workers-nov27.json),
+[three](../../benches/lane-count-three-lanes-four-workers-nov27.json),
+[four](../../benches/ring-writes-four-workers-nov27.json), arm `base`); CPU of the
 left and right daemon:
 
 | Workers (`queue_count`) and `tx_lanes` | 0.5 Gbit/s each way | 1 Gbit/s each way |
@@ -4238,7 +4238,7 @@ With `daemon.control_lane` one lane carries ACKs and control, so the rows
 have one, one, two and three data lanes. 44-segment trains are less
 sensitive and not indifferent: four and four cost 45–50% and 42–44% of a
 core at 1 Gbit/s each way and 86–89% and 82–86% at 2
-([rows](benches/lane-count-trains-four-workers-nov27.json)), where two and
+([rows](../../benches/lane-count-trains-four-workers-nov27.json)), where two and
 two cost 35–36% and 33–34%, and 64–73% and 62–67%. For single frames the
 frames are the same and so are
 the TAP reads, which come in larger batches with four workers than with two
@@ -4254,7 +4254,7 @@ flows between lanes under load, and a wrong move reorders them.
 
 Across the real path that evening, four workers a daemon, one data lane
 (`tx_lanes = 2`) against three (`tx_lanes = 4`) in the same batch, four
-rounds ([rows](benches/ring-writes-hold-300-real-path-nov27.txt), arms `l2`
+rounds ([rows](../../benches/ring-writes-hold-300-real-path-nov27.txt), arms `l2`
 and `new`); CPU of the left and right daemon:
 
 | Offered each way | One data lane | Three data lanes |
@@ -4284,8 +4284,8 @@ on trains in this batch: 64–70% and 50–56% against 68–71% and 52–58% at
 **A longer hold keeps saving CPU, and past 300 µs it starts to cost
 frames.** `daemon.turn_hold_us` from 200 to 1000 on single frames, relay
 bed, two workers, 7.5 ms, no loss; 200 to 400 in four rounds and the rest
-in two ([rows](benches/turn-hold-sweep-single-frames-nov27.json),
-[more](benches/turn-hold-sweep-single-frames-more-nov27.json)). CPU of the
+in two ([rows](../../benches/turn-hold-sweep-single-frames-nov27.json),
+[more](../../benches/turn-hold-sweep-single-frames-more-nov27.json)). CPU of the
 left and right daemon as a share of one core:
 
 | Hold | 0.5 Gbit/s each way | 1 Gbit/s each way | Median delay | Missing at 1 Gbit/s |
@@ -4304,8 +4304,8 @@ before the daemon reads them: 2,556–5,968 of 1.69 million at 200 µs,
 3,496–10,884 at 500 and 7,542–15,187 at 1000.
 
 With 1% loss on the same bed
-([four rounds](benches/turn-hold-sweep-lossy-single-frames-nov27.json),
-[six more at 1 Gbit/s](benches/turn-hold-sweep-lossy-1g-nov27.json)), 300 µs
+([four rounds](../../benches/turn-hold-sweep-lossy-single-frames-nov27.json),
+[six more at 1 Gbit/s](../../benches/turn-hold-sweep-lossy-1g-nov27.json)), 300 µs
 uses 5% less CPU than 200 at 0.5 Gbit/s (62–64% and 58–61% against 64–68%
 and 60–64%) and 3.5–7% less at 1 Gbit/s. In the six-round set, twelve
 points an arm, it loses 0.34% and 0.70% of frames at the mean where 200
@@ -4316,7 +4316,7 @@ Without that point 300 loses 1.3% and 2.0% there against 1.9% and 2.0% at
 with it, 2.8% and 3.0% without).
 
 Across the real path, four workers, 200 against 300 µs on one build in the
-same batches ([rows](benches/ring-writes-hold-300-real-path-nov27.txt), arms
+same batches ([rows](../../benches/ring-writes-hold-300-real-path-nov27.txt), arms
 `ring` and `ring300`); CPU of the left and right daemon and the share of
 frames missing, without the two points the rows' header sets aside (one met
 a gateway stall, and in one a new session's controller climbed slowly):
@@ -4373,7 +4373,7 @@ batch: 100–104% and 73–83% against 98–107% and 70–80% at 0.5 Gbit/s,
 **On four queues a longer hold saves a third at light load.** Relay bed,
 four workers and four lanes a daemon, sixteen untagged flows of single
 frames, three rounds with the arms rotating
-([rows](benches/turn-hold-light-load-four-workers-nov27.txt)); CPU of the
+([rows](../../benches/turn-hold-light-load-four-workers-nov27.txt)); CPU of the
 left and right daemon:
 
 | Offered each way | 300 µs | 1000 µs | Median one-way delay | Missing |
@@ -4389,8 +4389,8 @@ takes the longer hold by itself
 
 Trains at 1
 and 2 Gbit/s each way cost and lose the same at 200, 300 and 400, with and
-without loss ([rows](benches/turn-hold-sweep-trains-nov27.json),
-[1% loss](benches/turn-hold-sweep-lossy-trains-nov27.json)).
+without loss ([rows](../../benches/turn-hold-sweep-trains-nov27.json),
+[1% loss](../../benches/turn-hold-sweep-lossy-trains-nov27.json)).
 
 ## Where a daemon's CPU time goes, sampled (November 27)
 
@@ -4406,7 +4406,7 @@ with line tables.
 
 The left daemon on the relay bed, 7.5 ms round trip, no loss, sixteen QinQ
 flows, ten seconds in the middle of a 20 s point
-([samples](benches/stack-samples-nov27.txt)); shares of the daemon's CPU
+([samples](../../benches/stack-samples-nov27.txt)); shares of the daemon's CPU
 time:
 
 | | Single frames, two workers, 0.5 Gbit/s each way | Single frames, four workers, 1 Gbit/s | 44-segment trains, four workers, 2 Gbit/s |
@@ -4447,7 +4447,7 @@ first samples pointed at were changed:
   already vectorizes. It was not kept.
 
 A build with both against the build before, arms rotating
-([rows](benches/flow-key-checksum-relay-nov27.txt)): 57–59% and 54–58% of a
+([rows](../../benches/flow-key-checksum-relay-nov27.txt)): 57–59% and 54–58% of a
 core against 57–59% and 54–56% at 0.5 Gbit/s each way of single frames with
 two workers, 95–99% and 91–95% against 97–102% and 93–95% at 1 Gbit/s,
 124–126% and 129–134% against 123–126% and 131–135% with four workers at
@@ -4491,8 +4491,8 @@ QinQ flows, 7.5 ms round trip, 20 s points, folding on against off on one
 build with the arms rotating; CPU of the left and right daemon as a share
 of one core. Each rate runs twice in a session and the table has the second
 point, by which the fold has settled
-([single frames](benches/fold-lanes-single-frames-nov27.txt),
-[trains](benches/fold-lanes-trains-nov27.txt)):
+([single frames](../../benches/fold-lanes-single-frames-nov27.txt),
+[trains](../../benches/fold-lanes-trains-nov27.txt)):
 
 | Offered each way | Off | On | Missing, off and on |
 | --- | --- | --- | --- |
@@ -4524,7 +4524,7 @@ lose no more (0.0–1.4% at 3 Gbit/s against 0.1–6.6%).
 **The real path.** Four workers and four lanes a daemon, sixteen untagged
 flows, 10 s points started in windows that the gateway's stall schedule
 leaves clear, four rounds with the arms rotating; CPU of the left and right
-daemon ([rows](benches/fold-lanes-busy-hold-real-path-nov27.txt)). Each
+daemon ([rows](../../benches/fold-lanes-busy-hold-real-path-nov27.txt)). Each
 session runs its first rate twice and the table has the second point:
 
 | Offered each way | Folding off | Folding on | Missing, off and on |
@@ -4589,7 +4589,7 @@ Relay bed, four workers and four lanes a daemon, sixteen untagged flows of
 single frames, 7.5 ms round trip, 20 s points, two rounds with the arms
 rotating on one build with folding on; CPU of the left and right daemon as
 a share of one core
-([rows](benches/turn-hold-light-load-four-workers-nov27.txt)):
+([rows](../../benches/turn-hold-light-load-four-workers-nov27.txt)):
 
 | Offered each way | 300 at every load | Busy hold | 1000 at every load | Median one-way delay, 300 and busy hold | Missing, 300 and busy hold |
 | --- | --- | --- | --- | --- | --- |
@@ -4630,7 +4630,7 @@ build's six and 0.00–2.47% in the old build's.
 **The real path.** The sessions of the folding entry above had a third
 arm, the busy hold off (`busy_hold_us = 0`) with folding on, four rounds;
 CPU of the left and right daemon
-([rows](benches/fold-lanes-busy-hold-real-path-nov27.txt)):
+([rows](../../benches/fold-lanes-busy-hold-real-path-nov27.txt)):
 
 | Single frames each way | 300 at every load | Busy hold | Missing, 300 and busy hold |
 | --- | --- | --- | --- |
@@ -4655,7 +4655,7 @@ and the busy hold on delivered 3.9–5.4.
 CPUs for four workers a side. Both real hosts have them now. One flow each
 way, four workers and four lanes a daemon, 10 s points, three rounds and
 four for TCP, striping off and on; delivered Gbit/s left to right and right
-to left ([rows](benches/stripe-flows-real-path-nov27.txt)):
+to left ([rows](../../benches/stripe-flows-real-path-nov27.txt)):
 
 | One flow each way | Off | On |
 | --- | --- | --- |
@@ -4695,7 +4695,7 @@ tools and the relay were not limited.
 
 Relay bed, 7.5 ms round trip, no loss, four workers and four lanes a
 daemon, sixteen untagged flows, two rounds
-([rows](benches/slow-core-stand-in-nov27.txt)); CPU of the left and right
+([rows](../../benches/slow-core-stand-in-nov27.txt)); CPU of the left and right
 daemon as a share of one fast core:
 
 | Offered each way | CPU, limited | CPU, unlimited | Missing, limited | Missing, unlimited | Median one-way delay, limited |
@@ -4730,7 +4730,7 @@ core with four queues and lanes, two fifths of what such a box has.
 rounds, the build before lane folding and the busy hold against the final
 one, each rate reached after a lower or equal one in the same session; CPU
 of the left and right daemon as a share of one fast core
-([rows](benches/slow-core-stand-in-nov27.txt)):
+([rows](../../benches/slow-core-stand-in-nov27.txt)):
 
 | Offered each way | Before | Final | Final, folding off | Missing, before and final |
 | --- | --- | --- | --- | --- |
@@ -4749,16 +4749,40 @@ at 0.5 Gbit/s and a quarter less at 1, nearly all of it the busy hold, for
 less at 2, nearly all of it folding, and the same at the limit. A real
 four-core box is still unmeasured: none was at hand.
 
+## Two one-hour soaks across the real path (December 3)
+
+The final build, four workers a daemon, sixteen flows. One daemon pair
+carried an hour of 44-segment trains and a second pair an hour of single
+frames, each as twelve 300 s points alternating 0.5 and 1 Gbit/s offered
+each way, with no stall gate
+([rows](../../benches/soak-real-path-dec3.txt)).
+
+- Trains: 0.49–0.50 and 0.96–0.99 Gbit/s delivered each way; 0.1–0.7%
+  missing left to right and 0.7–1.2% right to left, with one point at 3.4%
+  and 12,267 queue drops where its neighbours have about 3,500. Daemon CPU
+  37–40% and 27–30% of a core at 0.5 Gbit/s, 62–67% and 50–53% at 1.
+- Single frames: 0.49–0.50 and 0.98–0.99 Gbit/s delivered; 0.2–2.1% and
+  0.4–1.9% missing. Daemon CPU 82–86% and 59–62% at 0.5 Gbit/s, 118–125%
+  and 99–103% at 1.
+- No point drifts from the first of its rate. No receive socket
+  overflowed. Every status report of all four daemons shows the session
+  active on connection generation 1.
+- Resident memory of a daemon: 246.4 MB after the first point of trains and
+  248.4 after the twelfth, 246.5 and 246.9 MB for single frames. The steps
+  come at the 1 Gbit/s points.
+
+The 3.4% point was not matched against the gateway's stall schedule.
+
 ## Five open decisions on the real path (December 1, closed)
 
-ROADMAP.md carried five questions from before the worker holds and lane
+roadmap-log.md carried five questions from before the worker holds and lane
 folding existed: forward error correction, a short TAP transmit queue set
 by the daemon, `tx_hold_us = 200` by default, where frames wait behind a
 reader that transmits nothing, and a `loss_threshold_permille` above 20.
 Three have a switch and ran across the real path on the final build: five
 arms rotating over four rounds, four workers and four lanes a daemon, two
 10 s points a session, the defaults twice as the noise reference
-([rows](benches/open-decisions-real-path-dec1.txt)). Delivered Gbit/s left
+([rows](../../benches/open-decisions-real-path-dec1.txt)). Delivered Gbit/s left
 to right and right to left at each session's second point, the range over
 the four rounds:
 
@@ -4811,7 +4835,7 @@ The behaviour of November 19 stays.
 
 A profile build of `34aced8` on the full-size efficiency point (eight
 workers, sixteen QinQ flows as 44-segment GSO at 4 Gbit/s each way on
-loopback, [counts](benches/frame-cost-nov19.txt)) costs the two daemons
+loopback, [counts](../../benches/frame-cost-nov19.txt)) costs the two daemons
 4,270 and 4,180 busy cycles per frame event. The same point cost 5,230–
 5,540 at `6fcf89d` on the morning of November 16 and about 7,000 on
 November 13. The budget of design section 13.1 is 2,200–3,150. By
@@ -4840,7 +4864,7 @@ Decisions 8 and 9 rest on a lossy point that was last measured before
 the queue check judged rounds by their smallest RTT. The point again on
 `34aced8`: eight workers, sixteen QinQ flows of 1522-byte frames as
 44-segment GSO at 2 Gbit/s each way, routed 4.5 ms path with 1% loss,
-six rounds in rotation ([results](benches/lossy-efficiency-switches-nov19.json);
+six rounds in rotation ([results](../../benches/lossy-efficiency-switches-nov19.json);
 arm `copy` there is `4b9b3b5`, before the larger frame budget):
 
 | Arm | CPU per delivered Gbit/s, median | Against the default | Worst-point frames missing, median and largest |
@@ -4864,7 +4888,7 @@ on the lossy path than ordinary frames. FRAME_ABANDON since frees
 receive slots earlier, so the comparison was rerun at 6ca0b66. Stated
 beforehand: offload frames become a candidate for default-on if they lose
 no more frames than ordinary ones in at least 4 of 6 rounds and deliver
-no less at the median ([results](benches/offload-lossy-path-after-abandon.json)):
+no less at the median ([results](../../benches/offload-lossy-path-after-abandon.json)):
 
 | | Frames lost, worse direction | Median | Gbit/s delivered | Refused datagrams per daemon | Incomplete expiries per daemon |
 | --- | --- | --- | --- | --- | --- |
@@ -4873,7 +4897,7 @@ no less at the median ([results](benches/offload-lossy-path-after-abandon.json))
 
 Offload frames lost no more than ordinary ones at only 3 of 12 points, so
 they stay off. The gap has narrowed, though: before FRAME_ABANDON the
-same comparison ([results](benches/offload-lossy-path.json)) lost
+same comparison ([results](../../benches/offload-lossy-path.json)) lost
 11.0–26.8% with two-slot runs against 3.8–12.8% without, and with offload
 on the receivers now refuse and expire about a tenth as much. A first run of
 this comparison landed on d0a4c5e before its timer-slack fix and is not
@@ -4883,11 +4907,11 @@ used.
 
 One flow at 7.5 ms delivers 1.00–1.07 Gbit/s per direction at 5G offered
 even without loss (two runs, hash lanes,
-[results](benches/one-flow-lossless.json)), with the busiest thread at
+[results](../../benches/one-flow-lossless.json)), with the busiest thread at
 92–96% and 1.2–1.7% of frames lost already at 1G. With 1% loss it delivers
 about 10% less. So loss and BBR's response to it are not what holds the
 row; one transmit worker is. A profile with the transmit split
-([counts](benches/one-flow-profile-split.txt)) puts that worker's loop at:
+([counts](../../benches/one-flow-profile-split.txt)) puts that worker's loop at:
 
 | Part | Share |
 | --- | --- |
@@ -4939,7 +4963,7 @@ workers for such a session; sixteen need a limit of about 420 MiB.
 The full decision matrix on `3178088` (daemon SHA-256 prefix
 `e6efdc20306be59d`, defaults: no hold, `probe_rtt_ack_delay` off), three
 repeats in round-robin order, with the binned `udp_load`
-([results](benches/decision-baseline-3178088.json)). Medians (ranges in the
+([results](../../benches/decision-baseline-3178088.json)). Medians (ranges in the
 JSON); missing is the share of sent frames never delivered, "outside stalls"
 the same share outside 100 ms bins whose delay spiked (benches/udp_load.md):
 
@@ -4968,7 +4992,7 @@ frames still waiting for a repair when the host stalls expire. Stall bins
 number one to five per direction at every 0.5G point, lossy or not.
 
 The same matrix after the read margin below landed (`3b9e86f`, daemon
-SHA-256 prefix `0ae1641dec3e417a`; [results](benches/decision-baseline-3b9e86f.json)),
+SHA-256 prefix `0ae1641dec3e417a`; [results](../../benches/decision-baseline-3b9e86f.json)),
 medians:
 
 | Flows, outer loss, offered | Delivered L→R / R→L Gbit/s | Total, before → after | CPU per Gbit/s | p99 delay L→R / R→L |
@@ -4991,7 +5015,7 @@ frames now get through the same queues instead of being refused.
 
 ### Why four flows lose L→R delivery past 2G
 
-A trace of both four-flow points ([counts](benches/decision-four-flows-trace.txt))
+A trace of both four-flow points ([counts](../../benches/decision-four-flows-trace.txt))
 rules out CPU and the controller. At 5G the left daemon's workers run
 at 37–84% of a core, less than at 2G, and BBR paces at 8.5 Gbit/s with a
 16 MB window. The two workers that own the active L→R lanes send in
@@ -5002,8 +5026,8 @@ inputs queued), and 1.06 million sent frames expire unacknowledged against
 117,000 at 2G. The left receive sockets overflow 12,866 times.
 
 Doubling the buffers per worker to 256
-([patch](benches/buffers-256-exploratory.patch),
-[results](benches/decision-four-flows-buffers-256.json)) changes nothing:
+([patch](../../benches/buffers-256-exploratory.patch),
+[results](../../benches/decision-four-flows-buffers-256.json)) changes nothing:
 5G L→R delivers 0.91 Gbit/s against 0.90–0.99 for `3178088` (two
 alternating pairs; 2G 1.24 against 1.23–1.25). The buffer count is not the
 limit; the refusals follow from whatever keeps those buffers busy. The open
@@ -5014,7 +5038,7 @@ sockets' overflows) or lost data.
 If the left sockets drop the ACKs for L→R because receive work waits for
 buffers, a larger receive reserve should help. Thirty-two receive buffers
 per worker at the 5G point, two alternating pairs
-([results](benches/decision-four-flows-receive-buffers-32.json)), do not:
+([results](../../benches/decision-four-flows-receive-buffers-32.json)), do not:
 L→R falls to 0.84–0.90 Gbit/s (`3178088`: 0.92–0.96) while R→L rises to
 1.75–1.82 (1.34–1.55), and the left sockets overflow 22,000–28,000 times in
 both arms. As on November 11, more receive buffers move capacity from L→R to
@@ -5037,7 +5061,7 @@ reads, which is why 256 buffers changed nothing. The fix
 stops TAP reads `BUFFERS / 8` (16) buffers earlier when other workers
 transmit for the session, leaving owners room to accept. Stated beforehand
 as an exploratory test (four flows, 2G and 5G, two alternating pairs
-against `3178088`; [results](benches/decision-four-flows-owner-reserve.json)):
+against `3178088`; [results](../../benches/decision-four-flows-owner-reserve.json)):
 
 | Four flows | HEAD L→R / R→L Gbit/s | 16-buffer margin L→R / R→L |
 | --- | --- | --- |
@@ -5047,16 +5071,16 @@ against `3178088`; [results](benches/decision-four-flows-owner-reserve.json)):
 The 5G total rises from 2.29–2.37 to 3.25–3.29 Gbit/s (+40%), and neither
 direction now delivers less at 5G than at 2G; the plateau holds. The price
 is 7% of 2G L→R (the 2G total rises 2%). A 32-buffer margin
-([patch](benches/owner-reserve-32-rejected.patch),
-[results](benches/decision-four-flows-owner-reserve-32.json)) raised the
+([patch](../../benches/owner-reserve-32-rejected.patch),
+[results](../../benches/decision-four-flows-owner-reserve-32.json)) raised the
 5G total by 35% too but took 25% from 2G L→R, so 16 was kept. Two more
 alternating pairs after landing
-([results](benches/decision-four-flows-owner-reserve-repeat.json)) repeat
+([results](../../benches/decision-four-flows-owner-reserve-repeat.json)) repeat
 it: 5G totals of 3.33 and 3.37 Gbit/s against 2.37 and 2.40, and 2G L→R of
 1.18–1.20 against 1.19–1.35, so over four pairs the 5G total is 3.25–3.37
 against 2.29–2.40. Its landing
 bar, also stated beforehand, required no cost elsewhere, in one container
-with alternating pairs ([results](benches/owner-reserve-side-effects.json)):
+with alternating pairs ([results](../../benches/owner-reserve-side-effects.json)):
 
 | Check | HEAD | Margin | Bar |
 | --- | --- | --- | --- |
@@ -5070,19 +5094,19 @@ inline in `tap_capacity`; the landed code moves it into `owner_reserve`
 with the same value. A check after landing, stated beforehand as within 10%
 unlimited and 5% CPU per frame paced, on the small-frame rows (untagged
 64-byte frames, sixteen flows, eight workers, two alternating pairs,
-[results](benches/small-frames-owner-reserve.json)): unlimited 6.90–7.03 M
+[results](../../benches/small-frames-owner-reserve.json)): unlimited 6.90–7.03 M
 frames/s in total against 6.93–7.20, and 190–195% of a core per M frames/s
 at the paced point against 187–194%. Both within noise.
 
 The lossy four-flow rows (0.1% outer loss), stated beforehand as needing a
 5G total at least 20% above `3178088` and neither direction lower at 5G
-than at 2G ([results](benches/decision-four-flows-lossy-owner-reserve.json)):
+than at 2G ([results](../../benches/decision-four-flows-lossy-owner-reserve.json)):
 at 2G the margin delivers 1.39–1.41 / 1.56–1.60 Gbit/s against 1.20–1.21 /
 1.58–1.73, and at 5G 1.25–1.26 / 1.76–1.78 against 0.84–0.85 / 1.49–1.54.
 The 5G total rises 28% and holds the 2G total, but L→R still loses 10%
 between 2G and 5G, so the second condition fails: with loss the plateau
 holds in total, not yet in each direction. A trace of the margin build at
-those two points ([counts](benches/decision-four-flows-lossy-margin-trace.txt))
+those two points ([counts](../../benches/decision-four-flows-lossy-margin-trace.txt))
 shows the L→R owners' gaps between bursts down from about 700 µs to 230–240
 µs at 5G. What remains coincides with the controller: the left daemon's BBR
 spends 15% of the 5G point in ProbeBW_DOWN against 4% at 2G, and 675,000
@@ -5093,13 +5117,13 @@ packet numbers) cannot reserve another number: the floor cannot pass a
 packet still charged in flight or holding an unreported delivery sample,
 and under loss those wait for the controller's loss reports. Without loss
 that hold takes 1–1.4%. Doubling the history to 131,072 numbers
-([patch](benches/sent-history-2x-exploratory.patch),
-[results](benches/decision-four-flows-lossy-history-2x.json); stated
+([patch](../../benches/sent-history-2x-exploratory.patch),
+[results](../../benches/decision-four-flows-lossy-history-2x.json); stated
 beforehand as needing 5% more 5G L→R) changes nothing: 1.27 and 1.27 Gbit/s
 against 1.24 and 1.28, two alternating pairs. Rejected; the hold is not
 what limits delivery there. Nor is BBR's loss threshold: with
 `loss_threshold_permille = 100` (stated beforehand as needing 5% more 5G
-L→R; [results](benches/decision-four-flows-lossy-threshold-100.json)) L→R
+L→R; [results](../../benches/decision-four-flows-lossy-threshold-100.json)) L→R
 stays at 1.24–1.25 Gbit/s (default: 1.26–1.28) while R→L rises to 1.85–1.95
 (1.65–1.67). Per-thread CPU answers it: in all these 5G runs the busiest
 left worker runs at 95–96% of a core and the other L→R owner at 78–86%. With
@@ -5107,7 +5131,7 @@ hash lanes two of the four flows share one owner, which becomes CPU-bound
 at about 0.6 Gbit/s of 1522-byte frames, with or without loss. That is the
 per-frame cost again, and the reason balanced lanes, which give each flow
 its own owner, deliver more. A `profile` run of the clean 5G point
-([phases](benches/decision-four-flows-profile-margin.txt)) splits that
+([phases](../../benches/decision-four-flows-profile-margin.txt)) splits that
 owner's cycles into sender service 16% (per-frame ACK and recovery
 bookkeeping), sends 15%, TAP reads 12%, TAP writes 12%, packet processing
 7%, queue draining 5%, expansion 4%, buffer returns 3% and waiting 15%.
@@ -5124,26 +5148,26 @@ software on the sending thread, which a host with GSO-capable NICs would not.
 
 The overloaded delay the margin raised is mostly the TAP ring again. On the
 decision workload at 5G, sixteen flows, `3b9e86f`, two alternating pairs
-([results](benches/decision-tap-queue-length-3b9e86f.json)): a 64-entry ring
+([results](../../benches/decision-tap-queue-length-3b9e86f.json)): a 64-entry ring
 gives a median one-way delay of 3.7 / 4.7 ms and a p99 of 10.7–11.7 /
 13.1–13.6 ms, against 6.4–6.8 / 9.6–9.8 ms and 38–42 / 25 ms with 500
 entries, while delivery stays at 1.91–1.99 / 1.69–1.76 Gbit/s (500 entries:
 1.96–1.97 / 1.67–1.73). The gate configuration (loopback check, sixteen
 workers, thirty-two flows, `424f4f8`, two alternating pairs,
-[results](benches/loopback-sixteen-workers-tap-queue-length.json)) agrees:
+[results](../../benches/loopback-sixteen-workers-tap-queue-length.json)) agrees:
 at 21G 64 entries give a 4.9–5.1 ms median and a 22 ms p99 against 32–34
 ms and 55–60 ms with 500, and deliver 14.52–14.60 Gbit/s against
 14.33–14.45.
 
 TCP through the tunnel (loopback, eight workers, eight streams each way,
-two alternating pairs, [runs](benches/tcp-owner-reserve.txt)) is unchanged:
+two alternating pairs, [runs](../../benches/tcp-owner-reserve.txt)) is unchanged:
 9.66 and 9.43 Gbit/s with the margin against 9.47 and 9.41, at 98% of a core
 per Gbit/s in both. The loopback check at sixteen workers per daemon with
 thirty-two flows, the gate configuration (two alternating pairs,
-[results](benches/loopback-sixteen-workers-owner-reserve.json)), is
+[results](../../benches/loopback-sixteen-workers-owner-reserve.json)), is
 unchanged too: 14.33 and 14.58 Gbit/s in total at 21G against 14.49 and
 14.54. So is the 9000-byte outer path with sixteen workers and one tag
-([results](benches/loopback-outer-9000-owner-reserve.json)): 25.30 and 25.31
+([results](../../benches/loopback-outer-9000-owner-reserve.json)): 25.30 and 25.31
 Gbit/s against 25.21 and 24.58, no direction above 13.8. Balanced lanes, below, rescue the same four-flow point
 by a different route.
 
@@ -5155,8 +5179,8 @@ workers carry each direction's transmit work. `daemon.balance_flows`
 Stated beforehand: if the decline comes from that concentration, balanced
 lanes keep 5G delivery each way at or above the 2G level. `3178088`, 1 GiB
 `memory_limit`, two alternating pairs per flow count
-([four flows](benches/decision-balance-flows-four.json),
-[sixteen](benches/decision-balance-flows-sixteen.json)):
+([four flows](../../benches/decision-balance-flows-four.json),
+[sixteen](../../benches/decision-balance-flows-sixteen.json)):
 
 | Flows, offered | Hash lanes L→R / R→L Gbit/s | Balanced lanes L→R / R→L Gbit/s |
 | --- | --- | --- |
@@ -5172,7 +5196,7 @@ total about level (3.55–3.81 against 3.69–3.70) while moving capacity from
 L→R to R→L. On November 11 balanced lanes cost the loopback overload check
 and the directions hash lanes favoured up to 14%, which is why the switch is
 off. Rerun on `3178088` (QinQ, eight workers, sixteen 44-segment flows, two
-alternating pairs, [results](benches/loopback-balance-flows-3178088.json)):
+alternating pairs, [results](../../benches/loopback-balance-flows-3178088.json)):
 at 21G hash lanes deliver 5.54–5.86 / 6.30–6.43 Gbit/s and balanced lanes
 5.07–5.33 / 5.42–5.57, about 12% less in total, at 920–935% of a core
 against 810–850%. Both deliver the 4G warm-up in full, balanced lanes at
@@ -5182,12 +5206,12 @@ routed path and cost the loopback check. The decision belongs to the user
 
 After the read margin landed, balanced lanes still add delivery for four
 flows, now by spreading rather than by rescue (`3b9e86f`, two alternating
-pairs, [results](benches/decision-balance-flows-four-margin.json)): totals
+pairs, [results](../../benches/decision-balance-flows-four-margin.json)): totals
 of 3.63–3.91 Gbit/s at 2G against 3.08–3.11 with hash lanes, and 3.91–3.95
 at 5G against 3.25–3.29, about 20% more, at more CPU.
 
 For one flow at 7.5 ms with 1% loss (`424f4f8`, two alternating pairs,
-[results](benches/lossy-one-flow-balance-flows-424f4f8.json)), balanced
+[results](../../benches/lossy-one-flow-balance-flows-424f4f8.json)), balanced
 lanes deliver 1.25–1.92 / 1.39–1.93 Gbit/s at 5G offered against 0.96–1.03 /
 0.98–1.04 with hash lanes, but by striping the flow: they reorder 0.88–2.46
 million frames per direction against 35,000–59,000. Reactive traffic inside
@@ -5198,8 +5222,8 @@ million reordered frames per direction with balanced lanes for four flows
 and 0.10–0.40 million for sixteen, against 0.5–22 thousand with hash lanes.
 Each reader keeps its own flow table, so when tun moves a flow's reads
 between readers, the next reader gives the flow another lane. The
-reader-change diagnostic ([patch](benches/tap-reader-changes-diagnostic.patch),
-[counts](benches/balance-flows-reader-changes.txt); four flows, 5G, one
+reader-change diagnostic ([patch](../../benches/tap-reader-changes-diagnostic.patch),
+[counts](../../benches/balance-flows-reader-changes.txt); four flows, 5G, one
 run each) shows tun doing exactly that: a flow's reader changes 23–30 times
 in 20 s with hash lanes and 75,000–103,000 times with balanced lanes, whose
 changing lanes keep moving the reverse direction's writes, which tun's
@@ -5209,14 +5233,14 @@ would keep each flow on one lane.
 
 ### A flow table shared by all readers (exploratory)
 
-An exploratory patch ([patch](benches/shared-flow-table-exploratory.patch),
+An exploratory patch ([patch](../../benches/shared-flow-table-exploratory.patch),
 behind an environment variable, a process-wide direct-mapped table of
 atomic slots claimed by compare-and-swap) gives every reader the same flow
 table. Stated beforehand: if per-reader tables cause the striping, the
 shared table cuts reordering and reader changes by an order of magnitude.
 Profile build with the reader-change counter, four flows at 5G, two rounds
-of three arms ([results](benches/shared-flow-table-four-flows.json),
-[reader changes](benches/shared-flow-table-reader-changes.txt)):
+of three arms ([results](../../benches/shared-flow-table-four-flows.json),
+[reader changes](../../benches/shared-flow-table-reader-changes.txt)):
 
 | Four flows, 5G | L→R / R→L Gbit/s | Reordered frames per direction | Reader changes (left, 20 s) |
 | --- | --- | --- | --- |
@@ -5226,13 +5250,13 @@ of three arms ([results](benches/shared-flow-table-four-flows.json),
 
 The shared table keeps flows on their readers and lanes, removes the
 striping, and delivers the most L→R of the three. On the loopback overload
-check (two rounds, [first](benches/shared-flow-table-loopback.json),
-[second](benches/shared-flow-table-loopback-2.json)) it does not remove
+check (two rounds, [first](../../benches/shared-flow-table-loopback.json),
+[second](../../benches/shared-flow-table-loopback-2.json)) it does not remove
 balanced lanes' cost: 10.83 and 10.30 Gbit/s at 21G against 11.47 and 12.31
 with hash lanes and 10.68 and 11.14 with per-reader tables, with little
 reordering in any arm. That cost, 6–16%, comes from elsewhere, and not
 from CPU: in the release runs above
-([results](benches/loopback-balance-flows-3178088.json)) the busiest thread
+([results](../../benches/loopback-balance-flows-3178088.json)) the busiest thread
 with balanced lanes runs at 77–81% of a core against 97% with hash lanes,
 yet delivers less. The same runs' counters (21G point, per daemon) point
 at frame lifetimes instead: with balanced lanes each side expires
@@ -5244,12 +5268,12 @@ socket overflows (470–970 against 380–4,080) and repairs. So with every
 worker transmitting and receiving, frames wait past their 20 ms lifetime
 floor in queues and for ACKs. The floor itself is not the limit: with
 balanced lanes in both arms, a 50 ms floor
-([patch](benches/frame-lifetime-floor-50-exploratory.patch), stated
+([patch](../../benches/frame-lifetime-floor-50-exploratory.patch), stated
 beforehand as needing 5% more at 21G, one pair,
-[results](benches/loopback-balanced-lifetime-floor-50.json)) delivers 10.59
+[results](../../benches/loopback-balanced-lifetime-floor-50.json)) delivers 10.59
 Gbit/s against 10.67 with 20 ms. The expiries are a symptom. A `trace` run
 of each arm at the 21G point
-([counts](benches/loopback-balance-flows-trace.txt)) shows the cause: with
+([counts](../../benches/loopback-balance-flows-trace.txt)) shows the cause: with
 balanced lanes the senders wait on the congestion window 35–37% of the
 point (hash lanes: 1% left, 16% right) and BBR spends 37–44% in
 ProbeBW_DOWN, while 385,000–468,000 sent frames reach their lifetime
@@ -5266,39 +5290,39 @@ leading hypothesis was ACKs waiting behind data on that socket; the refusal
 diagnostic below places the wait in lane 0's packet history instead.
 
 An exploratory build that keeps lane 0 out of the balanced rotation
-([patch](benches/balanced-skip-lane0-exploratory.patch), stated beforehand
+([patch](../../benches/balanced-skip-lane0-exploratory.patch), stated beforehand
 as needing an order of magnitude fewer deferrals and 5% more at 21G; one
 pair, balanced lanes in both arms,
-[results](benches/loopback-balanced-skip-lane0.json)) confirms it: ACK
+[results](../../benches/loopback-balanced-skip-lane0.json)) confirms it: ACK
 deferrals fall from 28,636 / 32,346 to zero, expired sent frames from
 322,000 / 277,000 to 221,000 / 44,000, and the 21G total rises from 10.74
 to 13.45 Gbit/s, above any hash-lane run today (11.47–12.31). A second
-pair in reverse order ([results](benches/loopback-balanced-skip-lane0-2.json))
+pair in reverse order ([results](../../benches/loopback-balanced-skip-lane0-2.json))
 repeats it: 13.40 against 10.75. Hash lanes meet the same problem at
 overload, less often: in the read-margin decision matrix
-([results](benches/decision-baseline-3b9e86f.json), first repeat) the right
+([results](../../benches/decision-baseline-3b9e86f.json), first repeat) the right
 daemon defers 1,173 ACK sends at sixteen flows and 2G, 12,590 at 5G, and
 1,654–3,288 at four flows past 2G, while the left defers none. Keeping ACKs
 off busy data sockets is therefore an overload fix for every lane policy.
 On the decision workload the lane-0 exclusion keeps balanced lanes' gain
 even with three lanes left for four flows: at 5G it delivers 2.10 / 2.05
 Gbit/s against 2.09 / 1.79 with lane 0 in the rotation (one pair,
-[results](benches/decision-balanced-skip-lane0.json)). With sixteen flows at
+[results](../../benches/decision-balanced-skip-lane0.json)). With sixteen flows at
 5G it is level: 1.85 / 1.97 against 1.89 / 1.86 (one pair,
-[results](benches/decision-balanced-skip-lane0-sixteen.json)). Against hash
+[results](../../benches/decision-balanced-skip-lane0-sixteen.json)). Against hash
 lanes directly on the loopback check (one pair in one container,
-[results](benches/loopback-hash-vs-balanced-skip-lane0.json)) it delivers
+[results](../../benches/loopback-hash-vs-balanced-skip-lane0.json)) it delivers
 14.43 Gbit/s at 21G against 11.32, at 1,017% of a core against 773%, and a
 reverse-order pair repeats it, 14.61 against 11.92
-([results](benches/loopback-hash-vs-balanced-skip-lane0-2.json)): the
+([results](../../benches/loopback-hash-vs-balanced-skip-lane0-2.json)): the
 old loopback objection to balanced lanes turns into a 27% lead once ACKs
 stay off the busy lane. Balanced
 lanes' loopback cost was ACKs held back by data on lane 0.
 
 The socket is not where they wait. A diagnostic that counts each refusal
 cause in `Worker::send_record`
-([patch](benches/control-refusal-diagnostic.patch), profile build, one run
-of each arm, [counts](benches/control-refusals.txt)) finds no socket
+([patch](../../benches/control-refusal-diagnostic.patch), profile build, one run
+of each arm, [counts](../../benches/control-refusals.txt)) finds no socket
 failures in any arm. With balanced lanes it records 21,585 and 36,552
 refusals by lane 0's sent history against 21,488 and 36,403 deferred ACK
 sends, and 8 and 4 refusals by the control budget. Hash lanes refuse
@@ -5339,7 +5363,7 @@ interleaved repeats: if the single reader limits the check, then with one tag
 both direction medians rise beyond the QinQ range. If they do not, the gaps
 table's explanation is wrong and the limit lies elsewhere.
 
-[Three interleaved repeats](benches/tap-loop-vlan-depth.json), 21G point,
+[Three interleaved repeats](../../benches/tap-loop-vlan-depth.json), 21G point,
 medians with ranges:
 
 | Tags | L→R Gbit/s | R→L Gbit/s | Reordered frames L→R / R→L | Busiest thread L / R |
@@ -5373,7 +5397,7 @@ measuring, with an offset of 2000 in both arms, three interleaved repeats:
 if the single reader limits the check, one tag lifts both direction medians
 beyond the QinQ range without multiplying reordering.
 
-[Three interleaved repeats](benches/tap-loop-vlan-depth-ports.json), 21G
+[Three interleaved repeats](../../benches/tap-loop-vlan-depth-ports.json), 21G
 point:
 
 | Tags, offset 2000 | L→R Gbit/s | R→L Gbit/s | Reordered frames L→R / R→L | Busiest thread L / R |
@@ -5393,7 +5417,7 @@ here), so the direction balance depends on placement.
 
 That does not clear the single reader. A run of the usual layout with a
 `trace` build of the same commit (one run, 5.84 / 5.73 Gbit/s,
-[report](benches/tap-loop-trace.json)) shows each direction limited by
+[report](../../benches/tap-loop-trace.json)) shows each direction limited by
 something different at the 21G point:
 
 - L→R is input-limited. Its senders hold their flight without asking for a
@@ -5440,7 +5464,7 @@ direction-points is no worse than −2%, and no direction falls below the
 control's minimum by more than the control's range width. If both hold, 32
 becomes the constant; otherwise the patch is kept in `benches/`.
 
-[Loopback check](benches/tap-receive-buffers-32.json), three interleaved
+[Loopback check](../../benches/tap-receive-buffers-32.json), three interleaved
 repeats, 21G point:
 
 | Build | L→R Gbit/s | R→L Gbit/s | Left socket overflows | Busiest thread L / R |
@@ -5451,7 +5475,7 @@ repeats, 21G point:
 Overflows fall 81% and R→L rises 37%, but L→R falls 14%, far beyond the
 control's 0.10 Gbit/s range. Condition (1) fails, so the decision workload
 was not run and the change is
-[rejected](benches/receive-buffers-32-rejected.patch). The total rises 11%,
+[rejected](../../benches/receive-buffers-32-rejected.patch). The total rises 11%,
 from 11.74 to 13.00 Gbit/s. The left TAP reader is one worker doing two
 jobs, reading every L→R frame from the TAP and receiving the R→L lanes it
 owns. With more receive buffers it does more of the second and less of the
@@ -5460,8 +5484,8 @@ next candidate should move receive work off the worker that reads the TAP,
 or split TAP reading inside the daemon, so the two directions stop sharing
 one core.
 
-An exploratory build on November 12 ([patch](benches/reader-skips-own-lanes-exploratory.patch),
-[four alternating pairs](benches/tap-reader-skips-own-lanes.json)) made a
+An exploratory build on November 12 ([patch](../../benches/reader-skips-own-lanes-exploratory.patch),
+[four alternating pairs](../../benches/tap-reader-skips-own-lanes.json)) made a
 worker hash strict-path frames only onto lanes other workers own, so the
 single QinQ reader sends nothing itself. Its busiest thread fell from 88–98%
 to 81–86%, but L→R moved only from a 5.87 to a 6.01 Gbit/s median, R→L fell
@@ -5492,10 +5516,10 @@ cycles only), shows where it goes:
 `sendmmsg` itself takes about 11% of busy cycles (53 billion of 488
 billion). Both `service_sender` and `flush_frames` pack and send batches.
 
-A [diagnostic patch](benches/profile-sender-split.patch), not committed to
+A [diagnostic patch](../../benches/profile-sender-split.patch), not committed to
 `src`, splits `service_sender` into nested phases; one run of the same
 check delivered 5.94 / 5.92 Gbit/s
-([worker lines](benches/tap-loop-profile-split.txt)). Of all busy cycles in
+([worker lines](../../benches/tap-loop-profile-split.txt)). Of all busy cycles in
 both daemons:
 
 | Inside `service_sender` | Share of busy cycles |
@@ -5517,7 +5541,7 @@ the next optimisation target, after batch sending and TAP writes.
 
 The same diagnostic build on the decision workload (sixteen flows, without
 and with 0.1% loss, one run each, all four load points;
-[worker lines](benches/tap-decision-profile-split.txt)) delivered 1.94 / 1.54
+[worker lines](../../benches/tap-decision-profile-split.txt)) delivered 1.94 / 1.54
 and 1.93 / 1.44 Gbit/s at 5G and splits differently:
 
 | Phase | No loss | 0.1% loss |
@@ -5551,9 +5575,9 @@ CPU per delivered Gbit/s is lower in at least five pairs with a median of −2%
 or better; and on the loopback check, four alternating pairs, the 21G total's
 median paired change is no worse than −2%. Both kernel suites must pass.
 
-[Six light-load pairs](benches/tap-occupied-slots-light.json): CPU per
+[Six light-load pairs](../../benches/tap-occupied-slots-light.json): CPU per
 delivered Gbit/s is lower in all six, median −4.1% (−6.3% to −2.4%).
-[Four loopback pairs](benches/tap-occupied-slots-loop.json): the 21G total's
+[Four loopback pairs](../../benches/tap-occupied-slots-loop.json): the 21G total's
 median paired change is +8.9%. Both kernel suites pass, including a check
 that a sweep starting near the end wraps to an occupied slot. The change
 lands.
@@ -5565,10 +5589,10 @@ with CPU per delivered Gbit/s lower in at least five and a median of −2% or
 better, four alternating loopback pairs with the 21G total's median no worse
 than −2%, and both kernel suites.
 
-[Six light-load pairs](benches/tap-occupied-flush-light.json): lower in four
-of six, median −2.4%; [loopback](benches/tap-occupied-flush-loop.json)
+[Six light-load pairs](../../benches/tap-occupied-flush-light.json): lower in four
+of six, median −2.4%; [loopback](../../benches/tap-occupied-flush-loop.json)
 median +1.3%. Four of six misses the bar, so the follow-up is
-[rejected](benches/occupied-flush-and-deadline-rejected.patch). The pairs
+[rejected](../../benches/occupied-flush-and-deadline-rejected.patch). The pairs
 show an order effect: with the candidate first it used 4.5–6.2% less, and
 with it second between 1.4% less and 1.7% more. Alternating order keeps the
 median fair, but a sign test over six pairs cannot separate a gain of a
@@ -5577,7 +5601,7 @@ couple of percent from it.
 ## No extra turn after handing sender messages to other workers (November 12)
 
 A `profile` build that counts which phase asks for another turn at 0.5G
-([diagnostic patch](benches/more-turns-diagnostic.patch)) found 4.57 million
+([diagnostic patch](../../benches/more-turns-diagnostic.patch)) found 4.57 million
 worker turns on the left daemon, of which sender-message flushing asked for an
 immediate next turn 1.21 million times and sender service 0.71 million; other
 phases almost never did, and due deadlines forced a poll once. Flushing counts
@@ -5592,9 +5616,9 @@ CPU per delivered Gbit/s lower in at least five and a median of −2% or
 better, four alternating loopback pairs with the 21G total's median no worse
 than −2%, and both kernel suites.
 
-[Six light-load pairs](benches/tap-no-extra-turn-light.json): lower in three,
-median +0.3%; [loopback](benches/tap-no-extra-turn-loop.json) median +1.9%.
-The change is [rejected](benches/no-extra-turn-rejected.patch): an extra
+[Six light-load pairs](../../benches/tap-no-extra-turn-light.json): lower in three,
+median +0.3%; [loopback](../../benches/tap-no-extra-turn-loop.json) median +1.9%.
+The change is [rejected](../../benches/no-extra-turn-rejected.patch): an extra
 turn after a remote push costs little, likely because it finds nothing to do
 and the next turn blocks. The order effect from the previous section shows
 again and more plainly: in every pair the build run first used less CPU per
@@ -5624,8 +5648,8 @@ queue (160 packets) and no injected loss, the TCP median does not fall
 below the default's minimum by more than the default's range width.
 
 Both arms ran the same binary with different `[daemon]` settings
-([target](benches/tap-loss-threshold-target.json),
-[coexistence](benches/tap-loss-threshold-coexist.json)), 5G point, Gbit/s:
+([target](../../benches/tap-loss-threshold-target.json),
+[coexistence](../../benches/tap-loss-threshold-coexist.json)), 5G point, Gbit/s:
 
 | Loss | Default (2%) L→R | Default R→L | 10% L→R | 10% R→L |
 | --- | --- | --- | --- | --- |
@@ -5644,7 +5668,7 @@ where the default collapses, at a cost of a few percent at 1%. Even at 10%
 the 5% row reaches under a tenth of the 5G offer, so that row still needs
 FEC or a different response.
 
-A [`trace` build](benches/tap-loss-threshold-trace.json) with the 10% threshold at 5% loss (one run, 0.39 / 0.41
+A [`trace` build](../../benches/tap-loss-threshold-trace.json) with the 10% threshold at 5% loss (one run, 0.39 / 0.41
 Gbit/s) shows what holds it there. BBR spends 91% of the point in
 ProbeBW_CRUISE and 5% in ProbeBW_UP, with `max_bw` near 790 Mbit/s but the
 short-term bounds in force: `bw_shortterm` about 475 Mbit/s sets the pacing
@@ -5663,7 +5687,7 @@ regrown only in the short ProbeBW_UP phases, is the likelier limit, which
 makes this row a job for FEC rather than another threshold.
 
 Refreshed in the evening on `424f4f8` (read margin, `probe_rtt_ack_delay`
-on), two alternating pairs ([results](benches/lossy-five-percent-424f4f8.json)):
+on), two alternating pairs ([results](../../benches/lossy-five-percent-424f4f8.json)):
 with the default threshold one flow at 5% loss delivers 0.009–0.017 Gbit/s
 each way at 1G and 5G offered; with 100, 0.41–0.44 at 1G and 0.45–0.46 at
 5G. Today's other changes leave this row where it was.
@@ -5673,7 +5697,7 @@ each way at 1G and 5G offered; with 100, 0.41–0.44 at 1G and 0.45–0.46 at
 On the decision workload the two daemons spend about 480% of a core per
 delivered Gbit/s at 0.5 Gbit/s offered each way, against 190–220% at 2G and
 5G (the A/A run's control, all four combinations). A `profile` build at
-0.5G, sixteen flows, no loss ([worker lines and counters](benches/tap-light-load-profile.txt))
+0.5G, sixteen flows, no loss ([worker lines and counters](../../benches/tap-light-load-profile.txt))
 shows why. Over the 20-second point the left daemon wrote 835,700 TAP
 writes for about 845,000 delivered frames, USO coalescing covered 2% of
 them, each TAP read returned 1.5 frames, each send grant covered 1.45
@@ -5696,7 +5720,7 @@ own bar; none is attempted here. This harness also charges the emulated
 path's kernel work to the daemons, so the light-load figure overstates what
 a real host would pay.
 
-A descriptive comparison, no bar ([three repeats](benches/tap-light-load-today.json)):
+A descriptive comparison, no bar ([three repeats](../../benches/tap-light-load-today.json)):
 the build before November 11's efficiency work (`927fe18`) against the
 current one (`2af674d`, with sleeping-only wakes and arming the timer only
 before blocking), 0.5G each way. With sixteen flows CPU per delivered Gbit/s
@@ -5725,7 +5749,7 @@ the switch: every 0.5G run within 1% of its offer; the hold lower in at
 least seven of eight pairs with a median of −5% or better (light-load pairs
 show a 3% order effect); the A/A at most six of eight and no better than
 −3%; at 5G the median total no more than 7.5% lower
-([results](benches/decision-tx-hold.json)). CPU per delivered Gbit/s,
+([results](../../benches/decision-tx-hold.json)). CPU per delivered Gbit/s,
 both daemons:
 
 | Arm | Pairs lower | Change per pair | Median | Missing L→R / R→L |
@@ -5764,7 +5788,7 @@ With the hold off that floor is one byte, as before. Rerun with the same
 design and a bar written beforehand, which added: the hold arm's R→L
 missing at most the control's maximum plus 0.05 points, and its admission
 drops' median within the control's range
-([results](benches/decision-tx-hold-fixed.json)):
+([results](../../benches/decision-tx-hold-fixed.json)):
 
 | Arm | Pairs lower | Change per pair | Median | R→L missing | Admission drops, median |
 | --- | --- | --- | --- | --- | --- |
@@ -5784,11 +5808,11 @@ switch already in the tree (drop median 2,281 to 56, worst R→L missing
 ### What the hold costs in latency
 
 `udp_load` now stamps each payload of at least 22 bytes with its send time
-and reports one-way delay ([udp_load.md](benches/udp_load.md)). Measurement,
+and reports one-way delay ([udp_load.md](udp-load-notes.md)). Measurement,
 no candidate, same binary and workload: hold 0 against 200 µs, four pairs at
 0.5G and two at 5G, written beforehand with the expectation of up to about
 100 µs more at p50 and up to 200 µs at p99 under light load and no change at
-5G ([results](benches/decision-tx-hold-latency.json)). A first run used
+5G ([results](../../benches/decision-tx-hold-latency.json)). A first run used
 histogram buckets 300 µs wide near the path's 2.25 ms one-way delay and
 could not resolve the hold; the generator now uses 64 buckets per power of
 two (about 37 µs there) and the run was repeated. One-way delay over each
@@ -5813,7 +5837,7 @@ left unread and removes it.
 
 Rerun on `5863120` (after the TAP read change below), same bar as the
 fixed hold, eight pairs and an A/A in one container
-([results](benches/decision-tx-hold-5863120.json)): CPU per Gbit/s is lower
+([results](../../benches/decision-tx-hold-5863120.json)): CPU per Gbit/s is lower
 in eight of eight pairs (−2.3% to −8.5%, median −6.0%) against an A/A of
 five of eight and −0.7%, and admission drops stay within the control's
 range, but the hold's R→L loss is again higher: median 0.145% against
@@ -5870,7 +5894,7 @@ still drains. Stated before running: decision workload at 0.5G, hold off,
 trace builds, four alternating pairs; frames lost inside ProbeRTT episodes
 (plus 50 ms) with the switch on at most 10% of the off arm's, with loss
 outside and delivery within the off arm's range
-([per run](benches/decision-probe-rtt-ack-delay.txt)).
+([per run](../../benches/decision-probe-rtt-ack-delay.txt)).
 
 | 0.5G, eight direction-runs per arm | Off | On |
 | --- | --- | --- |
@@ -5893,13 +5917,13 @@ in four pairs. The switch landed off by default.
 
 With the stall-aware loss from `udp_load` bins it was measured again on a
 release build (`3b9e86f`, 0.5G, four alternating pairs,
-[results](benches/decision-probe-rtt-ack-delay-bins.json)), stated
+[results](../../benches/decision-probe-rtt-ack-delay-bins.json)), stated
 beforehand as needing the on arm's median and worst missing share outside
 stalls (both directions summed per run) no higher than off's. Off: 0.0111,
 0.0120, 0 and 0%, median 0.0056%. On: 0.0045, 0.0043, 0.0007 and 0%,
 median 0.0025%. Raw loss was lower too (on 0.005–0.009%, off 0.005–0.030%).
 The default then had to cost nothing elsewhere, against the same bar as the
-read margin ([results](benches/probe-rtt-ack-delay-side-effects.json)):
+read margin ([results](../../benches/probe-rtt-ack-delay-side-effects.json)):
 
 | Check | Off | On | Bar |
 | --- | --- | --- | --- |
@@ -5919,7 +5943,7 @@ against 200 µs, four alternating pairs of trace runs at 0.5G, count loss
 gap of 10 ms or more without a trace record from that daemon, plus 60 ms)
 and outside ProbeRTT (plus 50 ms). If the hold's median per run lies within
 the control's range, its earlier loss excess was those two sources
-([per run](benches/decision-tx-hold-clean-loss.txt)).
+([per run](../../benches/decision-tx-hold-clean-loss.txt)).
 
 | Frames per run, both daemons | Control | Hold 200 µs |
 | --- | --- | --- |
@@ -5942,7 +5966,7 @@ outside bins where a delay spike shows a stall
 release build, stated beforehand as the tool showing stall bins and the
 hold staying within the control's loss range at lower CPU: decision
 workload at 0.5G, `probe_rtt_ack_delay` on in both arms, hold 0 against 200
-µs, four alternating pairs ([results](benches/decision-tx-hold-bins.json)).
+µs, four alternating pairs ([results](../../benches/decision-tx-hold-bins.json)).
 
 | 0.5G, four pairs | Control | Hold 200 µs |
 | --- | --- | --- |
@@ -5957,7 +5981,7 @@ fewer frames than the earlier ones. In six of sixteen direction-runs every
 missing frame sat in a stall bin.
 
 At 2G, sixteen flows, with the read margin (`3b9e86f`, two alternating
-pairs, [results](benches/decision-tx-hold-2g.json)), the hold uses 196–198%
+pairs, [results](../../benches/decision-tx-hold-2g.json)), the hold uses 196–198%
 of a core per delivered Gbit/s against 201–208% without it, about 3% less,
 with delivery (3.23–3.31 against 3.25–3.34 Gbit/s in total) and p99 delay
 unchanged.
@@ -5966,7 +5990,7 @@ unchanged.
 
 The tail in the latency measurement above is not a start-up event. With
 the receive time of each receiver's maximum and of its samples over 100 ms
-([output](benches/decision-tap-read-gaps.txt)), a 5G run of `5f2db99`
+([output](../../benches/decision-tap-read-gaps.txt)), a 5G run of `5f2db99`
 shows late frames from 1 s to 20.4 s into the point, thousands per process,
 on the flows of three of four L→R receivers, whose maxima (2.34 s) arrive
 within 2 ms of each other; the fourth sees none. Frames that share a TAP
@@ -5976,7 +6000,7 @@ the samples over 100 ms about tenfold and p99.9 to 51–68 ms, but left a
 sometimes goes unread for over a second.
 
 A profile build with a read-gap diagnostic
-([patch](benches/tap-read-gaps-diagnostic.patch)) confirms it. On each
+([patch](../../benches/tap-read-gaps-diagnostic.patch)) confirms it. On each
 daemon one worker, worker 3, pauses 35–47 times per run for more than
 100 ms between reads that return frames, up to 0.74–0.80 s; the others
 pause at most a few times. In the loop turns where its TAP reading is off,
@@ -5995,7 +6019,7 @@ alternating pairs, both directions' p99.9 lower than HEAD's in every pair
 and every candidate maximum under 0.5 s; the 5G total no more than 7.5%
 lower; at 0.5G CPU per Gbit/s within ±3%; the loopback overload check's 21G
 total no more than 7.5% lower
-([results](benches/decision-tap-own-reads.json)):
+([results](../../benches/decision-tap-own-reads.json)):
 
 | Point | Measure | HEAD | Own reads |
 | --- | --- | --- | --- |
@@ -6017,16 +6041,16 @@ later hold run on this build showed R→L loss at 0.5G of 0.01–0.21% where
 earlier sessions had about 0.01%, which suggested eager reads were taking
 the buffer headroom foreign admissions need. Two follow-ups settle it:
 
-- A bounded gate ([patch](benches/tap-read-bounded-gate-rejected.patch))
+- A bounded gate ([patch](../../benches/tap-read-bounded-gate-rejected.patch))
   restored the old rule but let handed-over inputs stop reads for at most
   10 ms. Registered before running against both builds
-  ([results](benches/decision-tap-bounded-gate.json)): at 0.5G it matched
+  ([results](../../benches/decision-tap-bounded-gate.json)): at 0.5G it matched
   the old gate (R→L missing median 0.004% against 0.014%, CPU per Gbit/s
   −0.1%), but at 5G its p99.9 was 222–264 ms against 20–44 ms for the
   landed gate, far beyond the allowed twofold, though its maxima stayed
   under 0.4 s. Rejected.
 - In one container, six alternating pairs of the old and landed gates at
-  0.5G ([results](benches/decision-tap-gate-light-load.json)) give R→L
+  0.5G ([results](../../benches/decision-tap-gate-light-load.json)) give R→L
   missing medians of 0.018% and 0.022% and right-side admission-drop
   medians of 130 and 183. The higher loss seen earlier was mostly
   session-to-session variation, so the landed gate shows no clear
@@ -6043,7 +6067,7 @@ TAP ring entry is a whole super-frame of about 64 KB, so a 500-entry ring
 can hold about 32 MB per queue. Measurement, no candidate, written
 beforehand with the expectation of a several-fold lower median and delivery
 within the A/A swing: `5863120`, `TAP_TXQUEUELEN` 500 against 64, two
-alternating pairs ([results](benches/loopback-tap-queue-length.json)):
+alternating pairs ([results](../../benches/loopback-tap-queue-length.json)):
 
 | 21G point | 500 entries | 64 entries |
 | --- | --- | --- |
@@ -6059,7 +6083,7 @@ TAP queue length to the operator; README now recommends a short one.
 
 TCP fills the ring far less. Eight iperf3 TCP streams each way through the
 tunnel on loopback, eight workers, two alternating pairs
-([summary](benches/loopback-tcp-tap-queue-length.txt)): with 500 entries the
+([summary](../../benches/loopback-tcp-tap-queue-length.txt)): with 500 entries the
 total is 8.6–9.3 Gbit/s, the streams' mean RTT 3.1–6.6 ms and the largest RTT
 28–72 ms; with 64 entries 9.1–9.7 Gbit/s, 3.1–4.0 ms and 21–28 ms. TCP backs
 off on the tunnel's losses (50,000–140,000 retransmissions per direction in
@@ -6072,7 +6096,7 @@ several times the frames the daemons drop (for example 78,000 against about
 ports (explained below), whose reordering held TCP's windows down.
 
 Rerun with distinct ports on `1dd3a4c`, two alternating pairs
-([summary](benches/loopback-tcp-tap-queue-length-ports.txt)): with 500
+([summary](../../benches/loopback-tcp-tap-queue-length-ports.txt)): with 500
 entries the total is 9.60–9.87 Gbit/s, mean RTT 5.6–6.7 ms and largest
 38–190 ms; with 64 entries 9.71–9.76 Gbit/s, 2.7–28.6 ms and 21–359 ms.
 Neither ring drops anything. Without the reordering TCP builds deeper
@@ -6096,8 +6120,8 @@ limited by the same receive buffers as the 20 Gbit/s gate.
 
 Turning UDP GRO off on the receive sockets, so that an overflow drops one
 datagram instead of a coalesced batch, was tried as an exploratory patch
-([patch](benches/receive-gro-off-exploratory.patch),
-[runs](benches/receive-gro-off.txt)), stated beforehand as needing at least
+([patch](../../benches/receive-gro-off-exploratory.patch),
+[runs](../../benches/receive-gro-off.txt)), stated beforehand as needing at least
 5% more TCP goodput. Two alternating pairs: 8.27 and 8.54 Gbit/s without GRO
 against 9.11 and 9.29 with it, at 133–137% of a core per Gbit/s instead of
 99–100%. Without GRO the sockets overflow 22,000–89,000 times per daemon and
@@ -6107,23 +6131,23 @@ the buffer faster than coarse drops do. Rejected.
 Thirty-two receive buffers per worker instead of eight, rejected on
 November 11 for moving capacity between directions on the single-reader
 check, were retried on this TCP case with the same 5% bar
-([runs](benches/receive-buffers-32-tcp.txt)): overflows fall in three of
+([runs](../../benches/receive-buffers-32-tcp.txt)): overflows fall in three of
 four daemon-runs, but the total is 8.91 and 9.47 Gbit/s against 9.20 and
 9.96. Draining more datagrams per call does not lift TCP here. Rejected
 again.
 
 The harness now also records each inner namespace's `/proc/net/netstat`.
-One more pair with it ([counters](benches/loopback-tcp-tcpext.txt)) showed
+One more pair with it ([counters](../../benches/loopback-tcp-tcpext.txt)) showed
 TCP seeing a lot of reordering: SACK-detected reordering of 12,000–38,000
 events per side in 20 s, and 23,000–64,000 segments queued out of order at
 the receivers, with either ring length.
 
 The reordering comes from the harness, not the daemon. Header captures on
 both TAPs (new `TAP_CAPTURE` switch, 5 s, counted with
-[tcp_reorder.sh](benches/tcp_reorder.sh)) show whole 64 KB TSO blocks
+[tcp_reorder.sh](../../benches/tcp_reorder.sh)) show whole 64 KB TSO blocks
 overtaking each other: 2,834 events L→R, most under 1 ms late. A diagnostic
 `profile` build
-([patch](benches/tap-reader-changes-diagnostic.patch)) counts, at each
+([patch](../../benches/tap-reader-changes-diagnostic.patch)) counts, at each
 frame's owner, how often a flow arrives from a different TAP reader than
 last time: 129,486 and 116,131 changes in 20 s, about one input in eight.
 The iperf3 path ran both directions from client port 51000 to server port
@@ -6135,7 +6159,7 @@ the queue last written for either, the frames take different handoff paths
 to the owner, and whole blocks pass each other. The iperf3 reverse client
 now honours `REVERSE_PORT_OFFSET` too. Two alternating pairs at 500 entries
 with offsets 0 and 2000, `6bd024c`
-([summary](benches/loopback-tcp-port-offset.txt)):
+([summary](../../benches/loopback-tcp-port-offset.txt)):
 
 | 20 s, eight streams each way | Offset 0 | Offset 2000 |
 | --- | --- | --- |
@@ -6165,7 +6189,7 @@ wrote its ACKs on, and that writer is the receive owner of the ACKs' lane,
 `(lane − 1) mod n`. A cookie whose low 32 bits are a multiple of the
 worker count makes each lane's receive owner its transmit owner on both
 ends (the November 8 audit's section 9). Exploratory, two questions, no
-landing decision ([runs](benches/lane-owner-alignment.txt)):
+landing decision ([runs](../../benches/lane-owner-alignment.txt)):
 
 | Loopback TCP, eight streams each way, eight workers | Default cookie | Aligned cookie |
 | --- | --- | --- |
@@ -6174,7 +6198,7 @@ landing decision ([runs](benches/lane-owner-alignment.txt)):
 
 Alignment lifts TCP 17–19% at 8–9% less CPU per bit. Letting TCP use
 reader-local lanes like UDP on top of it
-([patch](benches/tcp-local-lanes-exploratory.patch)) gave 9.61 and 9.65
+([patch](../../benches/tcp-local-lanes-exploratory.patch)) gave 9.61 and 9.65
 Gbit/s at 96–97% per Gbit/s, worse than alignment alone, and is rejected.
 On the decision workload at 5G (three alternating pairs, same binary) the
 aligned cookie loses instead: 1.66–1.78 / 1.48–1.54 Gbit/s against
@@ -6202,7 +6226,7 @@ the median paired change must be no worse than −2% for the total and for
 each direction; and on the decision workload, three interleaved repeats
 meeting condition (2′) from the sleeping-wake section.
 
-The [first loopback check](benches/tap-checked-indexing-first.json) failed:
+The [first loopback check](../../benches/tap-checked-indexing-first.json) failed:
 median paired change −4.0% in total, −7.5% L→R and −1.7% R→L, with six of
 eight pairs lower. Its decision-workload run was stopped. A throwaway
 micro-benchmark on an idle core, timing the touched paths against the
@@ -6215,17 +6239,17 @@ After rewriting both as plain loops and fixed-size array reads, `flow_hash`
 datagram decoding (22–27 ns) all match the previous commit within noise.
 The same bar is applied to a fresh run of the fixed build.
 
-On the [fresh loopback pairs](benches/tap-checked-indexing-loop.json) the
+On the [fresh loopback pairs](../../benches/tap-checked-indexing-loop.json) the
 median paired change is −1.8% in total, −1.9% L→R and +1.7% R→L, inside
 the −2% bar; single pairs still range from −42% to +51% L→R. On the
-[decision workload](benches/tap-checked-indexing-decision.json) the median
+[decision workload](../../benches/tap-checked-indexing-decision.json) the median
 change over the 24 direction-points is 0.0%, but one point fails (2′): four
 flows with 0.1% loss at 5G, L→R, delivers 15.43% of its offer where the
 allowance ends at 15.46% (control 16.59–17.72%). Before deciding, an A/A run
 of the current build against itself, three interleaved repeats on the same
 workload, measures how often (2′) fails when nothing changed.
 
-[The A/A run](benches/tap-decision-aa.json) also fails (2′) at one point:
+[The A/A run](../../benches/tap-decision-aa.json) also fails (2′) at one point:
 four flows without loss at 5G, L→R, delivers 9.6% less than its identical
 twin and misses the allowance by a full point of share, while the same
 pair's R→L delivers 12.7% more. The median change over the 24 points is
@@ -6252,7 +6276,7 @@ counting how many pairs the copy wins and the median paired change, to show
 what the seven-of-eight sign test and the −2% median allowance face with no
 change.
 
-[The loopback A/A](benches/tap-loop-aa.json): the copy, always run second in
+[The loopback A/A](../../benches/tap-loop-aa.json): the copy, always run second in
 its pair, wins six of eight on the total with a median paired change of
 +1.4% (−3.0% to +7.5%), and single directions swing from −11.6% to +18.3%.
 Six of eight wins and +2.5%, the result that rejected arming the timer only
@@ -6273,7 +6297,7 @@ delivered Gbit/s at 4G is lower in at least seven pairs with a median of
 −1% or better, while the 21G total's median paired change is no worse than
 −2%, and both kernel suites pass.
 
-[The fresh pairs](benches/tap-arm-only-blocking-cpu.json) (image
+[The fresh pairs](../../benches/tap-arm-only-blocking-cpu.json) (image
 `ae7d77ba9538`): CPU per delivered Gbit/s at 4G is lower in seven of eight
 pairs, median −2.0% (−5.2% to +0.3%), against the A/A's 5 of 8 and −0.5%. The
 21G total's median paired change is +2.3%. Both kernel suites pass. The
@@ -6291,7 +6315,7 @@ expectation written beforehand was delivery near the earlier build's 3.49 /
 3.35 M frames/s at 40M and 5.87 / 5.74 M unlimited (eight workers,
 [UDP lane locality](#udp-controls-and-remaining-declines)), possibly lower
 under BBR.
-[Results](benches/tap-small-frames.json), frames/s L→R / R→L, CPU left /
+[Results](../../benches/tap-small-frames.json), frames/s L→R / R→L, CPU left /
 right:
 
 | Workers | Request | Offered M frames/s | Delivered M frames/s | Missing % | Daemon CPU | Cores per M frames/s |
@@ -6311,7 +6335,7 @@ generator side, which the overload rows have always shown. Sixteen workers
 add 30–35% unlimited at about 10% more CPU per frame.
 
 A profile build at the eight-worker unlimited point
-([profile](benches/tap-small-frames-profile.txt)) shows the per-frame cost
+([profile](../../benches/tap-small-frames-profile.txt)) shows the per-frame cost
 is not the whole story. tun's hash spreads sixteen flows over eight TAP
 queues unevenly, and a worker with no queue gets no transmit work: on the
 left, workers 5 and 6 only receive and wait 65–67% of their cycles; on the
@@ -6321,7 +6345,7 @@ plus `service_sender`). `sendmmsg` averages 3.9 datagrams per call at about
 8,900 cycles per datagram.
 
 The other two frame sizes Stage 2 names, same settings at eight workers,
-two repeats ([results](benches/tap-small-frames-sizes.json)):
+two repeats ([results](../../benches/tap-small-frames-sizes.json)):
 
 | Frame bytes | Request | Offered M frames/s | Delivered M frames/s | Missing % | Daemon CPU | Cores per M frames/s |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -6338,7 +6362,7 @@ repeats cannot say whether that is placement or a real asymmetry.
 QinQ adds one more row. The harness needs 16 payload bytes, so with two
 tags the smallest frame it can send is the 128-byte size (78-byte payload).
 Same settings, `VLAN_DEPTH=2`, two repeats
-([results](benches/tap-small-frames-qinq.json)): 40M (1.01–1.02 M
+([results](../../benches/tap-small-frames-qinq.json)): 40M (1.01–1.02 M
 frames/s) arrives with 0.1–0.6% missing at 217–235% CPU, and unlimited
 delivers 2.18–2.31 / 3.32–3.53 M frames/s at 562% / 593–598% CPU (2.03–2.05
 cores per M frames/s), busiest thread 97–98%. The expectation written
@@ -6347,7 +6371,7 @@ beforehand, lower than untagged in both directions, was wrong: the total
 the split differs, with L→R the weaker side here.
 
 One flow, same settings at eight workers, two repeats
-([results](benches/tap-small-frames-one-flow.json)): 40M (0.23 M frames/s)
+([results](../../benches/tap-small-frames-one-flow.json)): 40M (0.23 M frames/s)
 arrives with no missing frames at 54–58% / 54–56% CPU; unlimited delivers
 0.66–0.67 / 0.61–0.62 M frames/s, 97% missing, with one right-side thread
 at 97–98%. That is about four times the 166–176 thousand frames/s single-flow
@@ -6356,7 +6380,7 @@ the limit, as expected for a single flow.
 
 Balanced lanes do not help here. Two more alternating repeats at eight
 workers, hash lanes against `balance_flows = true`
-([results](benches/tap-small-frames-balanced.json)), deliver 3.33–3.43 /
+([results](../../benches/tap-small-frames-balanced.json)), deliver 3.33–3.43 /
 3.44–3.48 M frames/s unlimited with hash lanes and 3.30–3.36 / 3.44–3.51 M
 balanced, at 643–656% / 622–630% CPU either way, with the busiest thread at
 96–98% in every run. That follows from the code: unfragmented UDP with at
@@ -6376,11 +6400,11 @@ hash. Daemon SHA-256 for the release runs:
 
 The obvious candidate is to drop locality so `balance_flows` can spread
 these frames. An exploratory patch makes every frame take the strict path
-([patch](benches/no-udp-locality-exploratory.patch)). The bar was written
+([patch](../../benches/no-udp-locality-exploratory.patch)). The bar was written
 before the run: a switch is worth building only if the patch with balanced
 lanes raises the unlimited total by more than 10% in both repeats, above
 the A/A swing of ±7.5%. Same eight-worker point, three builds alternating,
-two repeats ([results](benches/tap-small-frames-no-locality.json)), total
+two repeats ([results](../../benches/tap-small-frames-no-locality.json)), total
 M frames/s over both directions and cores per M frames/s:
 
 | Build | 40M total | 40M cores per M | Unlimited total | Unlimited cores per M |
@@ -6403,12 +6427,12 @@ the paced gain. Patch daemon SHA-256:
 ### Spreading only after a full TAP read (exploratory, never fired)
 
 A second exploratory patch tries that narrower version
-([patch](benches/spread-on-full-read-exploratory.patch)). Frames from a
+([patch](../../benches/spread-on-full-read-exploratory.patch)). Frames from a
 TAP read that filled a whole maximum-size batch take the balanced path;
 other reads keep locality. The bar, written beforehand: unlimited total up
 more than 10% in every repeat, 40M not lower, reordering under 0.1%. HEAD
 with hash lanes against the patch with `balance_flows = true`, alternating,
-three repeats ([results](benches/tap-small-frames-spread-on-full-read.json)):
+three repeats ([results](../../benches/tap-small-frames-spread-on-full-read.json)):
 
 | Build | 40M total M frames/s | Unlimited total M frames/s | Unlimited cores per M | Reordered (unlimited) |
 | --- | --- | --- | --- | --- |
@@ -6425,8 +6449,8 @@ effect an A/A run. Patch daemon SHA-256:
 `70ff19038031db542c7f702d3e80228f76b240905c71995d8f7e3d157bf6d942`.
 
 A second patch used the session's pending TAP inputs as the signal
-([patch](benches/spread-on-pending-input-exploratory.patch), same design,
-three repeats, [results](benches/tap-small-frames-spread-on-pending-input.json)):
+([patch](../../benches/spread-on-pending-input-exploratory.patch), same design,
+three repeats, [results](../../benches/tap-small-frames-spread-on-pending-input.json)):
 unlimited totals 6.56–6.80 M frames/s against HEAD's 6.65–6.88 M, 40M
 totals 5.46–5.61 M against 5.41–5.45 M. It cannot fire either:
 `tap_capacity` returns zero while inputs are pending, so `read_tap` stops
@@ -6449,7 +6473,7 @@ directions' frames.
 
 Eleven builds from `640adda` (the November 5 build behind the 5.87 / 5.74 M
 row) to `acef86d`, each at 40M and unlimited, two repeats, the second in
-reverse order ([results](benches/tap-small-frames-history.json)). The
+reverse order ([results](../../benches/tap-small-frames-history.json)). The
 expectation written beforehand was a step at `c999431`, where sender
 histories and pacing grants enter the worker, and another at `d9867fa`,
 where payloads are retained until ACK. Unlimited point:
@@ -6474,10 +6498,10 @@ each run; the eleven builds were rebuilt from their commits.
 ### Phase cycles per frame
 
 The phase profiler was ported to `640adda`
-([patch](benches/profile-640adda-diagnostic.patch)), and HEAD's profile build
+([patch](../../benches/profile-640adda-diagnostic.patch)), and HEAD's profile build
 gained nested phases inside the transmit path
-([patch](benches/profile-transmit-split-diagnostic.patch)). One unlimited run
-each, same container ([profiles](benches/tap-small-frames-cost-profile.txt)),
+([patch](../../benches/profile-transmit-split-diagnostic.patch)). One unlimited run
+each, same container ([profiles](../../benches/tap-small-frames-cost-profile.txt)),
 cycles per frame for both daemons together at the 2.0 GHz timestamp rate:
 
 | Phase | `640adda` | HEAD |
@@ -6504,15 +6528,15 @@ written before each run. Change in cores per M frames/s, HEAD to candidate:
 
 | Candidate | Unlimited, per pair | Unlimited median | 40M median | 1514-byte median total | Bar | Decision |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Frame layout](benches/frame-layout-rejected.patch) | −4.9, −2.2, −0.1% | −2.2% | +0.9% | 9.71 → 9.80 Gbit/s | all lower, median ≥5% | rejected |
-| [Release without the cleanup queue](benches/hot-release-rejected.patch) | −1.8, +0.4, +1.0% | +0.4% | 0.0% | 9.80 → 9.77 Gbit/s | all lower, median ≥4% | rejected |
-| [Expiry heap](benches/expiry-heap.patch) | −3.2, −5.6, −1.9% | −3.2% | −3.0% | 10.05 → 10.16 Gbit/s | all lower, median ≥4% | missed; landed after the offer-limited test below |
-| [Heap and coverage order](benches/compact-frame-state-rejected.patch) | −5.3, −2.1, −0.4% | −2.1% | −5.7% | 9.84 → 9.85 Gbit/s | all lower, median ≥4% | missed |
+| [Frame layout](../../benches/frame-layout-rejected.patch) | −4.9, −2.2, −0.1% | −2.2% | +0.9% | 9.71 → 9.80 Gbit/s | all lower, median ≥5% | rejected |
+| [Release without the cleanup queue](../../benches/hot-release-rejected.patch) | −1.8, +0.4, +1.0% | +0.4% | 0.0% | 9.80 → 9.77 Gbit/s | all lower, median ≥4% | rejected |
+| [Expiry heap](../../benches/expiry-heap.patch) | −3.2, −5.6, −1.9% | −3.2% | −3.0% | 10.05 → 10.16 Gbit/s | all lower, median ≥4% | missed; landed after the offer-limited test below |
+| [Heap and coverage order](../../benches/compact-frame-state-rejected.patch) | −5.3, −2.1, −0.4% | −2.1% | −5.7% | 9.84 → 9.85 Gbit/s | all lower, median ≥4% | missed |
 
-Results: [layout](benches/tap-small-frames-layout.json),
-[release](benches/tap-small-frames-hot-release.json),
-[heap](benches/tap-small-frames-expiry-heap.json),
-[heap and order](benches/tap-small-frames-compact.json).
+Results: [layout](../../benches/tap-small-frames-layout.json),
+[release](../../benches/tap-small-frames-hot-release.json),
+[heap](../../benches/tap-small-frames-expiry-heap.json),
+[heap and order](../../benches/tap-small-frames-compact.json).
 
 - The frame layout patch keeps each expiry deadline inside the heap, puts
   `FrameRecovery`'s counters before its 3.4 KB coverage array, and asks for
@@ -6556,7 +6580,7 @@ frames/s each way), eight HEAD/heap pairs with alternating order, then eight
 A/A pairs of HEAD and a byte copy. The bar: under 1% missing in every run;
 the heap lower in at least seven of eight pairs with a median of −2% or
 better; the A/A no better than six of eight and −1%
-([results](benches/tap-small-frames-expiry-heap-offer-limited.json)):
+([results](../../benches/tap-small-frames-expiry-heap-offer-limited.json)):
 
 | Arm | Pairs lower | Change per pair | Median |
 | --- | --- | --- | --- |
@@ -6573,7 +6597,7 @@ Daemon SHA-256:
 `9a8a5a0deffa0125a762c7d943615cee5f8ab8e248356179dc5a4375c9336f22`.
 
 The small-frame rows rerun on `5863120`, which has the heap and the TAP read
-change below, two repeats ([results](benches/tap-small-frames-5863120.json)):
+change below, two repeats ([results](../../benches/tap-small-frames-5863120.json)):
 eight workers deliver 3.24–3.37 / 3.37–3.44 M frames/s unlimited at
 1.85–1.86 cores per M frames/s and 2.86–2.88 / 2.62–2.63 M at 40M; sixteen
 workers 4.52 / 4.53–4.79 M unlimited at 1.98–2.00. Eight workers are
@@ -6583,8 +6607,8 @@ readers, not the per-frame cost, set the rate.
 ### At the offer-limited point, and compact reassembly sequences (rejected)
 
 A profile of `5f2db99` at the same 20 Mbit/s point, with the transmit split
-and a new receive split ([profile](benches/tap-small-frames-offer-limited-profile.txt),
-[patch](benches/profile-transmit-split-diagnostic.patch)), has workers busy
+and a new receive split ([profile](../../benches/tap-small-frames-offer-limited-profile.txt),
+[patch](../../benches/profile-transmit-split-diagnostic.patch)), has workers busy
 about 40% of their cycles. Of that busy time, receive processing takes 21%
 (`drain_packets` 8.3% of all cycles: handing ready frames to the TAP 3.8%,
 reassembly admission 3.1%, decoding and the record walk 1.2%), `sendmmsg`
@@ -6597,9 +6621,9 @@ seen 65,536 frames, each datagram with new frames moves the terminal
 window, and `advance_frames` then reads the sequence of all 64 slots, which
 sit inside 10 KB frame buffers; each DATA record's two hash lookups read a
 slot's sequence too. A candidate kept the 64 sequences in one 512-byte
-array ([patch](benches/compact-reassembly-sequences-rejected.patch)). Same
+array ([patch](../../benches/compact-reassembly-sequences-rejected.patch)). Same
 method and bar as the heap, registered before running
-([results](benches/tap-small-frames-compact-sequences.json)): six of eight
+([results](../../benches/tap-small-frames-compact-sequences.json)): six of eight
 pairs lower, median −0.5% (−4.9% to +3.1%), against an A/A of one of eight
 and +0.9%. Rejected: the scans evidently stay in cache while the slots are
 in use, so admission's cost lies in the piece copies and index work instead.
@@ -6608,7 +6632,7 @@ Candidate daemon SHA-256:
 
 The decision workload is different. At 2 Gbit/s each way it saturates near
 1.5 Gbit/s per direction with the busiest worker at 91–94%, and a profile
-with the same splits ([profile](benches/decision-2g-profile.txt)) puts about
+with the same splits ([profile](../../benches/decision-2g-profile.txt)) puts about
 two-thirds of busy cycles in kernel I/O on the emulated path: `sendmmsg`
 16–18% of all worker cycles, TAP reads 11–13%, TAP writes 10% and socket
 reads 3.5%. Bridged individual frames give no GSO on input, so each frame
@@ -6627,7 +6651,7 @@ already). Measurement, no candidate: the loopback overload check (1518- or
 1522-byte frames, thirty-two 44-segment flows, two generator processes per
 direction, distinct ports, 4G warm-up then 21G, 1 GiB `memory_limit`) at
 limits 1452 and 8952, alternating, three repeats, `acef86d`
-([results](benches/loopback-outer-9000.json)). The expectation written
+([results](../../benches/loopback-outer-9000.json)). The expectation written
 beforehand: about five inner frames per datagram would cut per-datagram
 kernel work, raising the 21G total 30–60%. Median (range), 21G point:
 
@@ -6651,7 +6675,7 @@ receive-socket overflows stay at one to four thousand. The single direction reac
 the closest the local gate has come, but no configuration gives 20 each way.
 
 A `trace` build of the sixteen-worker one-tag case at 8952
-([report](benches/loopback-outer-9000-trace.json); this run delivered
+([report](../../benches/loopback-outer-9000-trace.json); this run delivered
 9.07 / 12.75 Gbit/s) shows the same limit as the November 11 trace at 1452.
 Both controllers spend about half of the 21G point in ProbeBW_DOWN (0.50 /
 0.50, cruise 0.38 / 0.38), and workers wait on pacing 53% / 45% of the time
@@ -6670,17 +6694,17 @@ Later the same day, on `5863120` (after the TAP read change), sixteen
 workers with one tag at 8952 deliver 23.7–25.3 Gbit/s in total at 21G with
 the 500-entry TAP queue, and a 64-entry queue cuts the median one-way delay
 from 172–214 ms to 19–26 ms while delivering 22.5–23.4
-([results](benches/loopback-outer-9000-5863120.json)). Against the morning's
+([results](../../benches/loopback-outer-9000-5863120.json)). Against the morning's
 26–29 Gbit/s this looks like a loss, but an alternating comparison in one
 container of `5f2db99` and `5863120` gives 24.0–24.3 and 24.1–25.5
-([results](benches/loopback-outer-9000-read-gate.json)): the read change
+([results](../../benches/loopback-outer-9000-read-gate.json)): the read change
 costs nothing here, and the morning's totals reflect session variation.
 
 The routed decision workload (4.5 ms through private routers with netem,
 bridged individual QinQ frames, four workers, sixteen flows, 5G offered)
 gains as much, written beforehand with the expectation of a large rise
 because per-datagram kernel work dominates that row. Two alternating pairs
-on `bce6bfe` ([results](benches/decision-outer-9000.json)); the first 1452
+on `bce6bfe` ([results](../../benches/decision-outer-9000.json)); the first 1452
 run failed at start-up with no error in its logs, so that limit has one run:
 
 | Outer limit | L→R Gbit/s | R→L Gbit/s | Daemon CPU | CPU per delivered Gbit/s |
@@ -6722,7 +6746,7 @@ two generator processes per direction and a 1 GiB `memory_limit` (the
 A follow-up on November 12 repeats the QinQ and one-tag cases at eight and
 sixteen workers, three interleaved repeats each, current build, to give the
 gaps table medians and ranges instead of single runs (no candidate, no bar).
-[Results](benches/tap-sixteen-workers.json), 21G point:
+[Results](../../benches/tap-sixteen-workers.json), 21G point:
 
 | Workers / tags | L→R Gbit/s | R→L Gbit/s | CPU left | Busiest thread left |
 | --- | --- | --- | --- | --- |
@@ -6773,7 +6797,7 @@ share by more than the control's range of shares or 0.5 percentage points,
 whichever is larger. If both hold and both kernel suites pass, the change
 lands; otherwise the patch is kept in `benches/`.
 
-[Loopback check](benches/tap-arm-only-blocking-loop.json), three interleaved
+[Loopback check](../../benches/tap-arm-only-blocking-loop.json), three interleaved
 repeats, 21G point:
 
 | Build | L→R Gbit/s | R→L Gbit/s | Total Gbit/s |
@@ -6793,11 +6817,11 @@ total beats the paired control's total in at least seven of the eight pairs
 paired change in each direction is no worse than −2%. Condition (2′) on the
 decision workload is unchanged. Both results are reported.
 
-[Eight interleaved pairs](benches/tap-arm-only-blocking-paired.json): the
+[Eight interleaved pairs](../../benches/tap-arm-only-blocking-paired.json): the
 candidate's total beats its paired control in six of the eight, short of
 the seven required. The median paired change is +2.5% in total, +3.5% L→R
 and +2.7% R→L; the two lost pairs fell 2.1% and 1.0%. The change is
-[rejected](benches/arm-only-blocking-rejected.patch) as stated, and the
+[rejected](../../benches/arm-only-blocking-rejected.patch) as stated, and the
 decision workload was not run. The patch also carries the `profile`
 counter for `timerfd_settime`. The likely gain is real but no larger than a
 few percent, which this harness cannot separate from run-to-run spread
@@ -6824,7 +6848,7 @@ falls below the control's minimum by more than the control's range width.
 If both hold and both kernel suites pass, the change lands; otherwise the
 patch is kept in `benches/`.
 
-[Loopback check](benches/tap-wake-sleeping-loop.json), three interleaved
+[Loopback check](../../benches/tap-wake-sleeping-loop.json), three interleaved
 repeats, 21G point:
 
 | Build | L→R Gbit/s | R→L Gbit/s | Total Gbit/s | CPU L / R |
@@ -6836,7 +6860,7 @@ The total median rises 2.5%, beyond the control's range. R→L sits 0.022
 Gbit/s below the control's minimum, inside the 0.035 allowed by the
 control's range. Condition (1) holds, narrowly.
 
-On the [decision workload](benches/tap-wake-sleeping-decision.json) the
+On the [decision workload](../../benches/tap-wake-sleeping-decision.json) the
 median change over the 24 direction-points is +0.75%. The largest gains are
 at 5G with sixteen flows (L→R +4.4% without loss, +5.6% with) and 2G with
 four flows (R→L +12.2% and +11.6%); the largest falls are −3.2% and −3.6%,
@@ -6857,7 +6881,7 @@ control's minimum share by more than the control's range of shares or 0.5
 percentage points, whichever is larger. Condition (1) stands from the
 loopback run above. If (2′) holds on the rerun, the change lands.
 
-[The rerun](benches/tap-wake-sleeping-decision-rerun.json) passes (2′): no
+[The rerun](../../benches/tap-wake-sleeping-decision-rerun.json) passes (2′): no
 direction-point fails, and the median change is +0.9%. Sixteen flows at 5G
 gain 2.9% / 4.8% without loss and 3.3% / 1.1% with it; the largest falls
 are −3.6% and −2.7% (four flows with loss at 5G), inside their control
@@ -6886,7 +6910,7 @@ the off range by more than its width, and the row total falls by no more
 than 10%; (3) single-flow target: every 5G direction median rises beyond the
 off range. If all three hold, the switch becomes the default.
 
-[Three interleaved repeats of each](benches/tap-balance-flows-floor.json):
+[Three interleaved repeats of each](../../benches/tap-balance-flows-floor.json):
 
 - Single-flow target: every 5G direction rises beyond the off range, by
   42–58% (1.46 / 1.45 against 0.98 / 1.02 Gbit/s at 0.5% loss, 1.53 / 1.48
@@ -6927,11 +6951,11 @@ the single-flow target at least three of the four 5G direction medians must
 rise beyond the default's range and none may fall below it. If both hold the
 candidate replaces the check; otherwise it is kept as a patch.
 
-[Three interleaved repeats](benches/tap-queue-check-minimum.json): the TCP
+[Three interleaved repeats](../../benches/tap-queue-check-minimum.json): the TCP
 median is 185 Mbit/s against the default's 193–222, inside the allowed
 margin, but all four 5G target medians fall inside the default's ranges
 (1.002 / 1.044 at 0.5% loss, 0.939 / 1.010 at 1%). The candidate is rejected
-and kept as [a patch](benches/queue-check-minimum-rejected.patch).
+and kept as [a patch](../../benches/queue-check-minimum-rejected.patch).
 
 The premise was also wrong. The 1.5 Gbit/s target result for tolerance
 without the check came from the striping control, built while balanced
@@ -6958,7 +6982,7 @@ workers), every direction's 5G median with the switch on must rise beyond the
 off build's range. If both hold, the switch becomes the default; otherwise
 it stays off.
 
-[Coexistence](benches/tap-coexist-queued.json), quarter-BDP token bucket,
+[Coexistence](../../benches/tap-coexist-queued.json), quarter-BDP token bucket,
 Mbit/s over 20 s:
 
 | Switch | Tunnel L→R | Tunnel R→L | Competing TCP L→R |
@@ -6966,7 +6990,7 @@ Mbit/s over 20 s:
 | Off | 641 (636–650) | 818 (806–821) | 212 (199–218) |
 | On, with the queue check | 644 (617–664) | 808 (765–827) | 211 (197–213) |
 
-[Single-flow target](benches/tap-tolerate-queued.json), 5G point, Gbit/s:
+[Single-flow target](../../benches/tap-tolerate-queued.json), 5G point, Gbit/s:
 
 | Loss | Off L→R / R→L | On L→R / R→L |
 | --- | --- | --- |
@@ -7013,7 +7037,7 @@ byte queue on each outer namespace's egress, before the delay line. Alone, the
 tunnel fills it (about 800 Mbit/s of inner goodput each way through 1 Gbit/s
 with a 160-packet queue, 16 drops).
 
-[Three interleaved repeats per queue](benches/tap-coexist.json), Mbit/s over
+[Three interleaved repeats per queue](../../benches/tap-coexist.json), Mbit/s over
 20 s (tunnel figures are inner goodput):
 
 | Queue | Switch | Tunnel L→R | Tunnel R→L | Competing TCP L→R |
@@ -7039,7 +7063,7 @@ adopt if the median relative change of the eight 5G direction medians is at
 least +3% and no direction at any point falls below the control's minimum by
 more than the control's own range width. Otherwise the patch stays rejected.
 
-[Three interleaved repeats](benches/tap-lazy-arm-rerun.json). The 5G medians
+[Three interleaved repeats](../../benches/tap-lazy-arm-rerun.json). The 5G medians
 change by +6.1% / +2.5% (sixteen flows, no loss), +2.7% / +8.0% (sixteen,
 0.1%), +4.0% / +5.0% (four, no loss) and +0.3% / +1.2% (four, 0.1%): a
 median of +3.3%, which meets the first condition. Every 2G direction is
@@ -7079,7 +7103,7 @@ paths are all above 1 ms, no direction at any point falls beyond the
 control's range. If both hold, the floor is adopted; otherwise it is kept as
 a patch.
 
-[Loopback check](benches/tap-window-floor-loop.json), three interleaved
+[Loopback check](../../benches/tap-window-floor-loop.json), three interleaved
 repeats, Gbit/s:
 
 | Build | L→R | R→L | Total | Busiest thread L / R |
@@ -7091,7 +7115,7 @@ The weaker direction more than doubles, the total rises 28%, and the busiest
 thread is now saturated: the loopback check is CPU-bound. That half of the
 bar holds by a wide margin.
 
-On the [decision workload](benches/tap-window-floor.json) six of the 24
+On the [decision workload](../../benches/tap-window-floor.json) six of the 24
 direction-points fall below the control's range, by 0.02–2.5%, and two rise
 above it. That fails the second half as written, but the criterion was
 wrong. Every decision-workload path has a min_rtt of at least 4.5 ms, so
@@ -7125,10 +7149,10 @@ the control's range at 5G, with reordering reported. If so the switch is kept
 as a stage 5 option, still off by default because reordering harms inner TCP;
 otherwise it is removed and kept as a patch.
 
-[Three interleaved repeats](benches/tap-stripe-flows.json), 5G point,
+[Three interleaved repeats](../../benches/tap-stripe-flows.json), 5G point,
 medians with ranges:
 
-| Loss | Direction | Control Gbit/s | [Striped](benches/stripe-flows-rejected.patch) Gbit/s | Reordered frames, control / striped |
+| Loss | Direction | Control Gbit/s | [Striped](../../benches/stripe-flows-rejected.patch) Gbit/s | Reordered frames, control / striped |
 | --- | --- | --- | --- | --- |
 | 0.5% | L→R | 1.537 (1.354–1.826) | 1.952 (1.909–1.992) | 1.17M / 2.80M |
 | 0.5% | R→L | 1.459 (1.237–2.053) | 1.978 (1.926–1.987) | |
@@ -7192,10 +7216,10 @@ frees that share of a saturated worker. On the decision workload's CPU-bound
 range, and no direction at any point may fall beyond it. If both hold, the
 change is adopted; otherwise it is reverted and kept as a patch here.
 
-[Three interleaved repeats](benches/tap-lazy-arm.json), both builds with
+[Three interleaved repeats](../../benches/tap-lazy-arm.json), both builds with
 balanced lanes, 5G medians with ranges (Gbit/s, L→R / R→L):
 
-| Flows, loss | Base | [Candidate](benches/lazy-arm-rejected.patch) |
+| Flows, loss | Base | [Candidate](../../benches/lazy-arm-rejected.patch) |
 | --- | --- | --- |
 | 16, 0% | 1.677 (1.544–1.994) / 1.887 (1.868–1.962) | 1.853 (1.795–1.968) / 1.836 (1.788–2.076) |
 | 16, 0.1% | 1.795 (1.663–1.836) / 1.665 (1.625–2.066) | 1.869 (1.804–1.937) / 1.886 (1.720–1.906) |
@@ -7230,7 +7254,7 @@ and on, three interleaved repeats of the decision workload:
 
 If both hold, the switch becomes the default. Otherwise it stays off.
 
-[Three interleaved repeats](benches/tap-balance-flows-default.json), medians
+[Three interleaved repeats](../../benches/tap-balance-flows-default.json), medians
 with ranges, Gbit/s. "Weaker" is each repeat's lower direction:
 
 | Flows, loss | Offered | Hash L→R / R→L | Balanced L→R / R→L |
@@ -7265,7 +7289,7 @@ above the control's range in both directions, and the 2G and 5G points of
 that row again meet the bar above, the switch becomes the default; otherwise
 it stays off.
 
-[The follow-up](benches/tap-balance-flows-followup.json), sixteen flows with
+[The follow-up](../../benches/tap-balance-flows-followup.json), sixteen flows with
 0.1% loss, five interleaved repeats (medians with ranges, Gbit/s):
 
 | Point | Hash | Balanced |
@@ -7281,7 +7305,7 @@ again clear it. `daemon.balance_flows` was turned on by default.
 
 It went back off the same morning. The loopback overload check (eight
 workers, sixteen 44-segment GSO flows each way, QinQ, 21 Gbit/s requested,
-[three interleaved repeats](benches/tap-balance-flows-loop.json), one binary)
+[three interleaved repeats](../../benches/tap-balance-flows-loop.json), one binary)
 was not part of the bar and should have been:
 
 | Lanes | L→R Gbit/s | R→L Gbit/s | Busiest thread L / R |
@@ -7312,7 +7336,7 @@ four transmit workers then carry traffic. Sixteen-flow rows should stay within
 range or rise slightly. A direction that falls beyond the control's range
 rejects the switch.
 
-[Three interleaved repeats](benches/tap-balance-flows.json), one binary with
+[Three interleaved repeats](../../benches/tap-balance-flows.json), one binary with
 the switch off and on (medians, L→R / R→L, Gbit/s):
 
 | Flows, loss | Offered | Hash lanes | Balanced lanes |
@@ -7375,7 +7399,7 @@ the control's range at both points. On the 4.5 ms decision workload twice the
 BDP exceeds 192 KB at every measured rate, so delivery should stay within the
 control's range; a fall there rejects the change.
 
-On the [loopback check](benches/tap-offload-loop.json), three interleaved
+On the [loopback check](../../benches/tap-offload-loop.json), three interleaved
 repeats (medians, L→R / R→L, Gbit/s):
 
 | Offered | Current head | Three quanta |
@@ -7387,7 +7411,7 @@ R→L rises beyond the control's range at both points, by 50% and 71%. At 21G
 L→R falls 6%, just below its range: the left daemon also receives the larger
 R→L stream, and its busiest worker stays near 90% of a core. The sum rises 10%.
 
-The first three-repeat [decision pass](benches/tap-offload-budget.json) put five
+The first three-repeat [decision pass](../../benches/tap-offload-budget.json) put five
 directions 0.3–6% below the control's range and one 6% above. The bar above
 would reject that, but at these rates the floor cannot bind, so a second
 independent pass checked whether the falls replicate. They did not: that pass's
@@ -7399,7 +7423,7 @@ section 9 records the change.
 
 ## Stage 3 loss sweep (November 10)
 
-[One pass](benches/tap-loss-sweep.json) over the routed path at 4.5 and 7.5 ms
+[One pass](../../benches/tap-loss-sweep.json) over the routed path at 4.5 and 7.5 ms
 RTT, with no loss, 0.1%, 1% and 5% loss, each independent and in bursts of
 four datagrams (netem's Gilbert model at the same mean rate). Four bridged
 QinQ flows offer 0.5, 2 and 5 Gbit/s in aggregate on four workers. Both arms run
@@ -7466,7 +7490,7 @@ does not rise, the short-term bounds are not the limit and the switch is
 rejected.
 
 Both arms run one binary; only the switch differs. On the target,
-[three interleaved repeats](benches/tap-single-flow-random-loss.json) on CPUs
+[three interleaved repeats](../../benches/tap-single-flow-random-loss.json) on CPUs
 20–31 (medians, L→R / R→L, Gbit/s):
 
 | Loss | Offered | Draft 07 | Switch on |
@@ -7484,7 +7508,7 @@ stops near 1 Gbit/s per direction, about 170 thousand datagrams per second
 on one core. Reaching 5 Gbit/s with one flow needs the design's stage 5
 candidate, striping one flow across lanes, and a generator that can offer it.
 
-On the [decision workload](benches/tap-random-loss.json), with the switch off
+On the [decision workload](../../benches/tap-random-loss.json), with the switch off
 as control:
 
 | Flows, loss | Offered | Switch off | Switch on |
@@ -7540,7 +7564,7 @@ direction falling beyond the control's range rejects the change.
 
 Four traced repeats at 1 and 2 Gbit/s offered with 1% loss left Startup with
 max_bw at 1.2–1.8 Gbit/s in all eight directions. On the target,
-[three interleaved repeats](benches/tap-single-flow-app-limited.json) on CPUs
+[three interleaved repeats](../../benches/tap-single-flow-app-limited.json) on CPUs
 20–31 (medians, L→R / R→L, Gbit/s; the 2.4–2.6 Gbit/s rows are what one
 generator offers when asked for 5 Gbit/s):
 
@@ -7556,7 +7580,7 @@ build's lowest repeat is 0.41. Six of eight directions rise beyond the
 control's range and two stay within it. The first repeats overlapped the
 decision run below on CPUs 0–19; both builds were interleaved.
 
-On the [decision workload](benches/tap-app-limited.json), coalescing as
+On the [decision workload](../../benches/tap-app-limited.json), coalescing as
 control:
 
 | Flows, loss | Offered | Coalescing | Plus application-limited bubbles |
@@ -7605,7 +7629,7 @@ The container image was refreshed to a newer Ubuntu noble build between these
 runs and the previous section's; both builds in each comparison share one
 image.
 
-[Three interleaved repeats](benches/tap-whole-claim-ack-lanes.json) compared the
+[Three interleaved repeats](../../benches/tap-whole-claim-ack-lanes.json) compared the
 shared budget, whole-plan claims, and whole-plan claims plus ACK lanes in a
 first, steered form: every ACK left on the lane mapped to the peer's owner,
 handed there by its receive owner. Medians at 2G and 5G:
@@ -7627,9 +7651,9 @@ loss. They do not meet the stated bar and are rejected; their loopback benefit
 stays a diagnostic. The steered ACK lanes cut sixteen-flow ACK-buffer drops by
 60–70% but move delivery between directions, with new outliers near 0.6 Gbit/s.
 
-The simpler [own-lane form](benches/ack-own-lane-rejected.patch), where each
+The simpler [own-lane form](../../benches/ack-own-lane-rejected.patch), where each
 receive owner sends its ACKs on one of its own lanes, was then compared with
-the shared budget alone ([data](benches/tap-ack-own-lane.json)). It cuts
+the shared budget alone ([data](../../benches/tap-ack-own-lane.json)). It cuts
 ACK-buffer drops by 40–70% but shifts delivery between directions: four-flow
 2G L→R falls from 0.990 to 0.625 and 1.039 to 0.756 while R→L rises from 1.487
 to 1.944 and 1.513 to 1.899; sixteen-flow 2G falls 5–9% and 5G rises 3–8%. Six
@@ -7644,7 +7668,7 @@ and another ten thousand. On this workload the transport now sits near step
 3's no-coordinator ceiling of 2.0–2.3 Gbit/s on four cores; the remaining
 limit is per-frame CPU on individual frames, not coordination.
 
-A [report pool](benches/report-pool-rejected.patch) of four reports per worker,
+A [report pool](../../benches/report-pool-rejected.patch) of four reports per worker,
 completing a lane's report state at handoff so its next ACK need not wait for
 worker zero's round trip, changed nothing on the single-flow target below.
 Rejected.
@@ -7652,7 +7676,7 @@ Rejected.
 ### Audit step 5 target, measured
 
 The target is one flow at 5 Gbit/s over 7.5 ms with 0.5% and 1% loss on four
-workers. [Three repeats](benches/tap-single-flow-loss.json) of the shared budget
+workers. [Three repeats](../../benches/tap-single-flow-loss.json) of the shared budget
 (L→R / R→L, Gbit/s):
 
 | Loss | Offered | Delivered |
@@ -7680,7 +7704,7 @@ Stated before measuring: eight times the ACK-transfer boxes, 32 per worker,
 should remove the drops and raise delivery on the target. If the rate stays
 pinned without drops, the controller's response to random loss is the limit.
 
-[32 boxes alone](benches/tap-single-flow-ack-boxes.json) cut drops from 15–27
+[32 boxes alone](../../benches/tap-single-flow-ack-boxes.json) cut drops from 15–27
 thousand per run to about one thousand, but delivery fell by about 30% in
 every direction, to 0.50–0.56 Gbit/s. The extra boxes let stale ACKs queue
 behind a lane's busy report, so the owner applied old evidence late. Rejected
@@ -7689,12 +7713,12 @@ on their own.
 Coalescing keeps one waiting ACK per lane. A newer ACK for a lane whose
 earlier ACK still waits replaces it, and the older box goes back to its sender
 at once; the `ack_coalesced` counter counts these replacements, which are not
-drops. With 32 boxes and coalescing, [the target](benches/tap-single-flow-coalescing.json)
+drops. With 32 boxes and coalescing, [the target](../../benches/tap-single-flow-coalescing.json)
 drops no ACKs and gains 6–9% at its 2.5 Gbit/s point with 0.5% loss. At
 1 Gbit/s with 1% loss, two of three left-to-right runs collapsed; the section
 above traces that to Startup.
 
-On the [decision workload](benches/tap-ack-coalescing.json), three
+On the [decision workload](../../benches/tap-ack-coalescing.json), three
 interleaved repeats with the shared budget as control (medians, L→R / R→L,
 Gbit/s):
 
@@ -7733,7 +7757,7 @@ range, the replacement does not remove the limit. If the busiest worker then
 saturates while ACK-buffer drops grow, the ACK hub is next: every ACK still
 leaves one worker on lane 1 and reaches one peer worker.
 
-[Three interleaved repeats](benches/tap-shared-budget.json) against unchanged
+[Three interleaved repeats](../../benches/tap-shared-budget.json) against unchanged
 production `f7db9dc`, delivered Gbit/s L→R / R→L (medians):
 
 | Flows, loss | Offered | Production | Shared budget |
@@ -7766,7 +7790,7 @@ report round trip. Roadmap item 2, ACKs from receive owners, and the ACK-box
 pool of audit step 5 address this.
 
 The zero-delay loopback overload check regresses. In
-[two interleaved repeats](benches/tap-shared-budget-loopback.json) at 21 Gbit/s
+[two interleaved repeats](../../benches/tap-shared-budget-loopback.json) at 21 Gbit/s
 requested each way, production delivers 2.50–2.81 / 1.91–1.96 Gbit/s and the
 shared budget 1.97–2.42 / 1.46–1.48. Its busiest thread reaches only 55–59%
 of a core, so CPU does not explain the loss. Audit step 1 keeps this check as
@@ -7782,17 +7806,17 @@ full, and the single report per worker.
 Two diagnostic builds then tested the first and third candidates on the same
 check, two interleaved repeats each, never production:
 
-- [Whole-plan claims](benches/whole-claim-diagnostic.patch) take up to one
+- [Whole-plan claims](../../benches/whole-claim-diagnostic.patch) take up to one
   quantum but wait until it fits the window instead of claiming the part that
   fits. Claims fall from 271–285 thousand to 104–106 thousand, daemon CPU from
   263–274% to 234–245%, and delivery moves from 2.26–2.40 / 1.54–1.57 to
   2.12–2.18 / 2.11–2.17 Gbit/s
-  ([data](benches/tap-whole-claim-loopback.json)). Fragmentation explains the
+  ([data](../../benches/tap-whole-claim-loopback.json)). Fragmentation explains the
   reverse direction's loss and the extra CPU, not the forward deficit against
   production.
-- [Whole-plan claims with a 10 µs window retry](benches/whole-claim-fast-retry-diagnostic.patch)
+- [Whole-plan claims with a 10 µs window retry](../../benches/whole-claim-fast-retry-diagnostic.patch)
   deliver 1.98–2.10 / 2.15–2.21 Gbit/s at 391–436% CPU
-  ([data](benches/tap-whole-claim-fast-retry-loopback.json)). The retry
+  ([data](../../benches/tap-whole-claim-fast-retry-loopback.json)). The retry
   interval is not the cap; faster polling only burns CPU.
 
 Both directions now stop near 2.15 Gbit/s with the busiest thread at about
@@ -7808,10 +7832,10 @@ ordinary release-musl suite and strict Clippy.
 Audit step 3 asks whether coordination itself caps throughput. Two diagnostic
 builds, never production, test it against unchanged production `f7db9dc`:
 
-- [Controller bypass](benches/controller-bypass-diagnostic.patch) keeps the
+- [Controller bypass](../../benches/controller-bypass-diagnostic.patch) keeps the
   grant path but fixes pacing at 5 GB/s, the window at 64 MiB and the quantum
   at 64 KiB.
-- [No coordinator](benches/no-coordinator-diagnostic.patch) disables the
+- [No coordinator](../../benches/no-coordinator-diagnostic.patch) disables the
   shared sender: workers send without grants, ordered commits, pacing, window
   or recovery. It shows the data path's ceiling, not a usable transport.
 
@@ -7820,7 +7844,7 @@ pre-integration rate and the bypass does not, the shared-owner protocol is the
 limit. If the bypass recovers most, BBR or pacing is. If neither does, the data
 path is.
 
-[Two interleaved repeats](benches/tap-coordination-ceiling.json) of the
+[Two interleaved repeats](../../benches/tap-coordination-ceiling.json) of the
 decision workload without loss, delivered Gbit/s L→R / R→L (medians):
 
 | Flows | Offered | Production | Controller bypass | No coordinator |
@@ -7865,7 +7889,7 @@ several unrelated rejections. Two new subset counters separate them:
 full owner input queue) and `handoff_drops` (another worker's handoff queue was
 full). Neither is additive with `queue_drops`.
 
-[Two repeats of the decision workload](benches/tap-queue-drops.json), with
+[Two repeats of the decision workload](../../benches/tap-queue-drops.json), with
 behaviour unchanged, put nearly every drop in admission: 0.75–2.9 million per
 endpoint at 2G and 5G, and fewer than 100,000 elsewhere. `handoff_drops` is zero
 at every point, so no handoff queue overflows.
@@ -7917,7 +7941,7 @@ an ACK whose acknowledged prefix stayed in history; and a loss handle that
 pinned more than half the history. Existing tests that read entries the new
 rule retires now assert the retirement instead.
 
-[Two matched comparisons](benches/tap-history-fix.json) run the decision
+[Two matched comparisons](../../benches/tap-history-fix.json) run the decision
 workload with production and candidate interleaved, three repeats each. The
 first candidate lacked the half-history trigger and the refreshed-DATA headroom;
 it fixed the stall but missed 9.2–22.2% of four-flow 0.5G R→L frames in all
@@ -8038,7 +8062,7 @@ burst refusal and closed issuance are rejected as causes, below 5% each.
 During the collapse BBR sat in Down with a halved bandwidth estimate, which
 follows from the stalled lane rather than causing it.
 
-[Trace attributions](benches/tap-sender-trace.json) are archived; raw trace
+[Trace attributions](../../benches/tap-sender-trace.json) are archived; raw trace
 files are 0.2–0.3 GB each and are not kept. Traced builds are not used for any
 performance number.
 
@@ -8073,7 +8097,7 @@ Every earlier bridged 5G and unlimited point therefore offered only
 and blocks in `epoll_wait(-1)`, and timerfd expiry takes no slack.
 
 Production `781d064` ran five interleaved repeats (twenty invocations) with
-nothing else on the load CPUs. [The JSON](benches/tap-decision-noise.json)
+nothing else on the load CPUs. [The JSON](../../benches/tap-decision-noise.json)
 holds every point, per-worker counters and the analysis inputs;
 `examples/sweep_report.rs` produced it.
 
@@ -8123,7 +8147,7 @@ served every run. The generator's timer slack was a real source and is fixed.
 
 ## Successor requests and ACK retention do not fix both input paths (November 8)
 
-[Twenty-four matched release points](benches/tap-refill-candidates.json) compare
+[Twenty-four matched release points](../../benches/tap-refill-candidates.json) compare
 production `35ed011`, two separate candidates, then production again.
 Each build runs ascending 0.5G, 5G and unlimited requested load in both
 directions for twenty seconds, followed by a two-second drain. All runs use
@@ -8133,7 +8157,7 @@ GSO uses eight workers and sixteen flows per direction; bridged individual
 frames use four workers and four flows. No local compilation, tests or Git
 packing ran during load.
 
-[The successor candidate](benches/successor-flight-35ed011.patch) adds one
+[The successor candidate](../../benches/successor-flight-35ed011.patch) adds one
 startup-allocated Flight per worker. After a fully successful DATA submission,
 the worker can submit its next request while the old completion waits for
 ordered sampling. Existing busy-worker and ACK barriers still govern grants.
@@ -8141,7 +8165,7 @@ Partial sends and probe completions remain serialized; due probes can use the
 spare flight. The tests caught and removed an initial guard that starved
 liveness probes under continuous DATA.
 
-[The ACK-retention candidate](benches/ack-resume-35ed011.patch) keeps a received
+[The ACK-retention candidate](../../benches/ack-resume-35ed011.patch) keeps a received
 buffer and exact record index when the four ACK transfer boxes are busy.
 It resumes without admitting DATA twice, changing its timestamp or discarding
 the GRO suffix. A separate deferral counter replaces ACK drops at that point.
@@ -8248,9 +8272,9 @@ must return to the original 20G local, 5G routed-loss and overload-plateau gates
 
 ## Measure sender refill before changing its ownership (November 8)
 
-[A diagnostic-only release sweep](benches/tap-sender-refill.json) measures
+[A diagnostic-only release sweep](../../benches/tap-sender-refill.json) measures
 completion→Recycle, Recycle→next DATA Request and Request→owner receipt.
-[The archived patch](benches/sender-refill-diagnostic.patch) samples one in
+[The archived patch](../../benches/sender-refill-diagnostic.patch) samples one in
 64 DATA completions, including zero and partial sends. It changes no grant,
 congestion-control or queue policy and is not compiled into production.
 Successor samples require same-group admitted unsent bytes at Recycle; probes,
@@ -8296,8 +8320,8 @@ no evidence for removing the sender's ordered sampling or ACK barriers.
 
 ## ACK pruning on the corrected routed path (November 8)
 
-[An eighteen-point release comparison](benches/tap-ack-pruning-napi.json)
-retests [exact three-success pruning](benches/ack-pruning-35ed011.patch) on
+[An eighteen-point release comparison](../../benches/tap-ack-pruning-napi.json)
+retests [exact three-success pruning](../../benches/ack-pruning-35ed011.patch) on
 `35ed011`, including early ACK-buffer recycling and bounded fresh expansion.
 The patch is archived, not applied. It preserves failed-send snapshots and
 counts only the ranges actually submitted. Two fixed bitplanes cost 16 KiB
@@ -8363,7 +8387,7 @@ timing; the box returns immediately after validation. Pending-ACK accounting,
 loss protection, generation barriers and final report completion are unchanged.
 No pool grows, and no hot allocation, lock or syscall is added.
 
-[Eighteen release observations](benches/tap-ack-early-recycle.json) compare
+[Eighteen release observations](../../benches/tap-ack-early-recycle.json) compare
 `6010f94`, early recycling, then the repeated control on the corrected routed
 harness. They use the same twenty-second ascending loads, two-second drain,
 4.5 ms RTT and no configured loss. No local build, kernel test or Git packing
@@ -8409,7 +8433,7 @@ duplicate completion and invalid/stale rejection.
 
 ## Corrected-path gate comparison still exposes GSO collapse (November 8)
 
-[Eighteen production release observations](benches/tap-materialization-napi.json)
+[Eighteen production release observations](../../benches/tap-materialization-napi.json)
 repeat the source-expansion comparison with the corrected NAPI harness.
 The baseline includes outgoing ACK retry (`d50d748`); the candidate is the
 daemon code in `6010f94`. Each phase starts fresh daemons, then runs ascending
@@ -8457,7 +8481,7 @@ variation remain unresolved; the counters do not identify one sufficient cause.
 All eighteen runs have zero netem and endpoint veth queue drops, zero inner UDP
 receive-buffer errors and zero outer fragmentation. Increasing veth NAPI packet
 counters verifies that the corrected path is in use. A separate
-[Linux 7.0 diagnostic check](benches/tap-veth-order-linux7.json), with two workers
+[Linux 7.0 diagnostic check](../../benches/tap-veth-order-linux7.json), with two workers
 per daemon and four flows each way, also reports zero raw reordering, ordinary
 loss declarations, socket overflow and veth queue drops in both ten-second
 0.5G profiles. These are local namespace checks, not real-access measurements.
@@ -8465,15 +8489,15 @@ Both performance targets and the general overload requirement remain open.
 
 ## Remove unintended veth reordering from routed trials (November 8)
 
-[Raw socket diagnostics](benches/tap-raw-rx-order.json) separate socket-read order
-from successful admission using a [bounded diagnostic patch](benches/raw-rx-order-diagnostic.patch).
+[Raw socket diagnostics](../../benches/tap-raw-rx-order.json) separate socket-read order
+from successful admission using a [bounded diagnostic patch](../../benches/raw-rx-order-diagnostic.patch).
 At 0.5G offered each way, the original routed harness receives thousands of
 out-of-order DATA datagrams before any userspace handoff. Every packet reaches
 the expected reuseport owner. Disabling receive UDP_GRO with the
-[comparison patch](benches/raw-rx-gro-off.patch) does not remove reordering;
+[comparison patch](../../benches/raw-rx-gro-off.patch) does not remove reordering;
 neither variant receives any GRO aggregates on that harness.
 
-[Simultaneous router and endpoint captures](benches/tap-veth-order.json) locate
+[Simultaneous router and endpoint captures](../../benches/tap-veth-order.json) locate
 the change between router egress and endpoint ingress. In the five-second GSO
 trial, router ingress and egress have zero reordered packets; endpoint ingress
 has 1,764 / 2,339 reordered DATA packets. The bridged trial has 331 / 528.
@@ -8505,7 +8529,7 @@ measurements of their original, unintentionally reordered path.
 
 ## Bound fresh expansion before frame materialization (November 8)
 
-[Thirty-six release observations](benches/tap-materialization-gate.json) compare the
+[Thirty-six release observations](../../benches/tap-materialization-gate.json) compare the
 `cff9b08` baseline, outgoing ACK retry, bounded source expansion, and a rejected
 recovery-undo experiment. Each phase starts fresh daemons and runs ascending
 fifteen-second points with a two-second drain. The routed path adds 4.5 ms RTT
@@ -8575,8 +8599,8 @@ The earlier one-shot post-migration delivery timeout has not reproduced;
 failure diagnostics remain, and it is not attributed to the input gate.
 
 The recovery-undo variants are retained only as rejected experiments:
-[exact measured v0 patch](benches/spurious-recovery-undo-v0.patch) and
-[subsequent guard](benches/spurious-recovery-undo-guard.patch). V0 can restore
+[exact measured v0 patch](../../benches/spurious-recovery-undo-v0.patch) and
+[subsequent guard](../../benches/spurious-recovery-undo-guard.patch). V0 can restore
 congestion bounds while an older episode still has genuine loss awaiting
 adaptation. The guard has regression coverage but no throughput measurement.
 V0 also raises CPU without a consistent goodput gain; neither version is in
@@ -8584,8 +8608,8 @@ production.
 
 ## False loss and ordinary-frame overload (November 8)
 
-[Six diagnostic observations](benches/tap-loss-provenance.json) add
-[bounded loss/ACK timestamp instrumentation](benches/ack-loss-provenance.patch)
+[Six diagnostic observations](../../benches/tap-loss-provenance.json) add
+[bounded loss/ACK timestamp instrumentation](../../benches/ack-loss-provenance.patch)
 to `cff9b08` plus outgoing ACK retry. They retain the previous eight-worker GSO
 profile and add four-worker bridged individual frames. Both use QinQ, 1,522-byte
 frames, a routed 4.5 ms RTT, zero injected loss and fifteen-second ascending
@@ -8609,8 +8633,8 @@ the rest arrived on average 0.508 / 0.614 ms afterwards. The fixed timestamp
 table had no identity misses. This narrows the explanation beyond local queued
 ACK processing, without attributing every loss to one cause.
 
-[A separate two-point receive-order run](benches/tap-rx-order.json), using the
-[additional receive-order patch](benches/rx-order-diagnostic.patch), counts
+[A separate two-point receive-order run](../../benches/tap-rx-order.json), using the
+[additional receive-order patch](../../benches/rx-order-diagnostic.patch), counts
 only successful fresh admissions. GSO input produces 8,512 / 9,688 reordered
 outer DATA packets out of 688,022 / 693,732 accepted DATA packets; reordered
 control packets number 12 / 6. Bridged individual input produces 4,087 / 4,371
@@ -8649,7 +8673,7 @@ three-round bandwidth plateau. Mixed DATA/probe ACKs retain normal eligibility;
 probe delivery, loss, RTT and congestion charges remain accounted. This does
 not implement general application-limited detection.
 
-[Twenty production release comparisons](benches/tap-feedback-fixes.json) use
+[Twenty production release comparisons](../../benches/tap-feedback-fixes.json) use
 the previous eight-worker QinQ workload, with diagnostics removed. `queued`
 contains only queued-ACK protection; `combined` adds PMTU provenance.
 The five earlier experimental changes are absent. Each phase starts fresh
@@ -8694,7 +8718,7 @@ expires 1090283 / 1657555 unsent frames. ACK-buffer drops remain separate from
 DATA admission: the same point drops 11 / 34 ACK buffers. The JSON retains
 offered rates, per-worker CPU, context switches and every drop counter.
 
-[Temporary diagnostic snapshots](benches/tap-sender-duty.json) isolate the queued-ACK correction on top of the
+[Temporary diagnostic snapshots](../../benches/tap-sender-duty.json) isolate the queued-ACK correction on top of the
 five experimental changes: at 0.5G offered it reduces declared losses from
 7767 / 7147 packets to 5582 / 6455, while delivery changes only from
 0.446 / 0.440 to 0.448 / 0.443 Gbit/s. Both paths have zero injected loss.
@@ -8707,10 +8731,10 @@ both controllers remain in Startup before bulk traffic, retaining the initial
 35.456 MB/s pacing rate. Previously both had left Startup with about
 0.5 MB/s estimated bandwidth. The corrected run leaves Startup after
 0.267 / 0.152 seconds of actual load; steady-state false-loss and rate-limit
-attribution still need work. The [production diagnostic patch](benches/sender-duty-diagnostic.patch) is excluded
+attribution still need work. The [production diagnostic patch](../../benches/sender-duty-diagnostic.patch) is excluded
 from production measurements and code. The earlier instrumented comparison uses
-[the pre-fix diagnostic patch](benches/sender-duty-before.patch) and
-[queued-ACK candidate patch](benches/queued-ack-loss-candidate.patch) after the
+[the pre-fix diagnostic patch](../../benches/sender-duty-before.patch) and
+[queued-ACK candidate patch](../../benches/queued-ack-loss-candidate.patch) after the
 archived five-candidate patch.
 
 Validation: 359 ordinary release-musl all-feature tests, strict musl Clippy,
@@ -8725,8 +8749,8 @@ production.
 
 ## Incremental audit candidates (November 8)
 
-[Thirty release observations](benches/tap-audit-candidates.json) compare production
-with [cumulative experimental changes](benches/audit-candidates.patch): exact ACK pruning plus rolling commits (`rolling`),
+[Thirty release observations](../../benches/tap-audit-candidates.json) compare production
+with [cumulative experimental changes](../../benches/audit-candidates.patch): exact ACK pruning plus rolling commits (`rolling`),
 then at most four ACK records per datagram (`packed`), a local return for wholly
 duplicate ACK reports (`empty`), and a per-grant quantum (`quantum`). The final
 `after` phase repeats production. Each phase uses fresh daemons and ascending
@@ -8795,8 +8819,8 @@ make this a performance acceptance result.
 
 ## Rolling ordered sender commits (November 8)
 
-[Twenty-four release comparisons](benches/tap-rolling-sender.json) isolate
-[rolling commits](benches/rolling-sender.patch) on top of the exact ACK-pruning candidate. The earlier
+[Twenty-four release comparisons](../../benches/tap-rolling-sender.json) isolate
+[rolling commits](../../benches/rolling-sender.patch) on top of the exact ACK-pruning candidate. The earlier
 production daemon is not this comparison's baseline. Path, rate, CPU placement
 and duration match the preceding twenty-second pruning sweep.
 
@@ -8849,8 +8873,8 @@ aggregate burst contract.
 
 ## Exact ACK pruning on delayed and lossy paths (November 8)
 
-[Twenty-seven release observations](benches/tap-ack-pruning-exact.json) compare
-production, [exact three-success pruning](benches/ack-pruning-exact.patch), then production again. Each phase
+[Twenty-seven release observations](../../benches/tap-ack-pruning-exact.json) compare
+production, [exact three-success pruning](../../benches/ack-pruning-exact.patch), then production again. Each phase
 retains its daemons across twenty-second rates. The workload remains eight
 workers/lanes, sixteen QinQ flows and 44-segment source buffers; it is separate
 from the bridged individual-frame calibration below. The routed paths add
@@ -8931,7 +8955,7 @@ real-access gate.
 checks. The harness now includes routed delay/loss, bridged input, two-worker runs,
 and per-thread context-switch snapshots.
 
-[Ten functional observations](benches/tap-bridge-validation.json) test the
+[Ten functional observations](../../benches/tap-bridge-validation.json) test the
 new modes with the unchanged production daemon. Simply adding a veth and bridge
 does **not** spread QinQ UDP input: on Linux 7.0, all sixteen individual-frame
 flows still enter worker 3. Default veth carries partial-checksum metadata.
@@ -8980,8 +9004,8 @@ throughput guarantee.
 ## More incoming ACK storage under delay (November 8)
 
 The earlier four-versus-sixteen ACK-buffer experiment removed drops on
-loopback without a convincing delivery gain. [This new comparison](benches/tap-ack-pool-delayed.json)
-repeats that [one-constant change](benches/ack-pool-delayed.patch) on the routed
+loopback without a convincing delivery gain. [This new comparison](../../benches/tap-ack-pool-delayed.json)
+repeats that [one-constant change](../../benches/ack-pool-delayed.patch) on the routed
 4.5 ms delay-only setup above. It uses production/candidate/production phases,
 twenty-second points, eight workers/lanes and sixteen QinQ flows. There is
 no injected loss, overlapping local build or kernel test.
@@ -9025,7 +9049,7 @@ correlated-aggregate mode. All routes, neighbors, forwarding and qdiscs live
 inside disposable namespaces. This fixes a measurement gap identified by the
 November 6 review; it does not improve the daemon.
 
-[This twelve-point release sweep](benches/tap-routed-baseline.json) holds the
+[This twelve-point release sweep](../../benches/tap-routed-baseline.json) holds the
 production build fixed. Each phase runs 0.5G twice, 5G and unlimited for twenty
 seconds each, with two seconds to drain. Eight workers/lanes carry sixteen
 QinQ flows per direction, inner MTU 1500, 44-segment sources and 500-entry TAP
@@ -9087,11 +9111,11 @@ The 20G plateau and 5G lossy-path targets remain unmet.
 ## Gauge accumulation alone also loses paced goodput (November 8)
 
 Removing only the two retained-gauge summation passes is a smaller version of
-the experiment below. This [candidate](benches/rx-totals.patch) accumulates
+the experiment below. This [candidate](../../benches/rx-totals.patch) accumulates
 frame and byte counts during the existing TAP flush. It adds no bitmap and
 changes neither session layout nor deadline or barrier scans.
 
-[The release comparison](benches/tap-rx-totals.json) uses the same
+[The release comparison](../../benches/tap-rx-totals.json) uses the same
 thirty-second QinQ setup as the bitmap experiment, with fresh production/
 candidate/production phases and no overlapping local build or kernel test.
 
@@ -9129,12 +9153,12 @@ No production code from either receive-scan experiment is retained.
 ## Occupied receive-slot scans do not establish a throughput gain (November 8)
 
 The November 6 review identifies fixed per-turn receive scans as a smaller
-CPU cost. An [isolated candidate](benches/rx-scan.patch) adds one occupied-slot
+CPU cost. An [isolated candidate](../../benches/rx-scan.patch) adds one occupied-slot
 bitmap per session. TAP flushing and deadline selection visit set bits,
 connection barriers test the mask, and reassembly gauges accumulate during
 flushing. Admission, ACK rules, budgets, deadlines and queue sizes are unchanged.
 
-[Two release comparisons](benches/tap-rx-scan.json) use production/candidate/
+[Two release comparisons](../../benches/tap-rx-scan.json) use production/candidate/
 production order, thirty-second points, eight workers/lanes and sixteen QinQ
 flows. Each phase retains its daemons across the rates. Inner MTU is 1500,
 TAP queues hold 500 entries, and active PMTU has a 1452-byte UDP ceiling.
@@ -9184,7 +9208,7 @@ real-path throughput were not repeated.
 
 ## Remaining-lifetime admission removes pressure but costs more CPU (November 8)
 
-The [candidate](benches/fresh-lifetime.patch) rejects a new source when an
+The [candidate](../../benches/fresh-lifetime.patch) rejects a new source when an
 unfinished original in its lane approaches its deadline. It checks the current
 fresh batch and pending queue against half the owner's current retention
 lifetime. This is a remaining-lifetime heuristic, not exact oldest-frame age:
@@ -9194,7 +9218,7 @@ deadlines remain unchanged. No clock, allocation or lock is added.
 
 Unlike dividing the byte cap by lane count, this preserves a synchronized
 sixteen-source, 44-child burst even when every source hashes to one lane.
-[The release comparison](benches/tap-fresh-lifetime.json) runs production,
+[The release comparison](../../benches/tap-fresh-lifetime.json) runs production,
 candidate, then production, retaining daemons through four thirty-second
 rates. It uses eight workers/lanes, sixteen QinQ flows, inner MTU 1500,
 500-entry TAP queues and active PMTU capped at 1452 UDP bytes. No local build,
@@ -9253,13 +9277,13 @@ tests and full routed PMTU test were not repeated for this rejected candidate.
 
 ## Credit available at first send completion (November 8)
 
-The [isolated diagnostic](benches/completion-opportunity.patch) samples one in
+The [isolated diagnostic](../../benches/completion-opportunity.patch) samples one in
 64 send completions that encounter an open issuance cycle. It checks pending
 ordinary DATA requests before and after the unchanged completion accounting.
 Only sampled completions take a fresh clock reading and scan the bounded
 request array. No grant, feedback, packet ordering or deadline changes.
 
-[Six release observations](benches/tap-completion-opportunity.json) use
+[Six release observations](../../benches/tap-completion-opportunity.json) use
 thirty-second QinQ points, eight workers/lanes, sixteen 44-segment flows per
 direction, inner MTU 1500, 500-entry TAP queues and active PMTU discovery capped
 at 1452 outer UDP bytes. Daemons persist through paced and unlimited points.
@@ -9341,7 +9365,7 @@ checked before grouping; PSH closes the group. IPv4 options and supported IPv6
 extensions remain byte-exact after kernel segmentation. Unsupported frames
 retain single writes. UDP and TCP capability fallbacks are independent.
 
-The [matched release observations](benches/tap-tcp-output.json) compare the
+The [matched release observations](../../benches/tap-tcp-output.json) compare the
 input-offload build with input plus output offloads. They use the same twenty-second
 QinQ setup as the input comparison: inner MTU 1500, eight workers/lanes, 500-entry
 TAP queues, a 1452-byte outer UDP cap with active discovery, and concurrent
@@ -9444,7 +9468,7 @@ first. Longer headers use the existing slab fallback. Source deadlines,
 per-turn budgets, lane selection, admission and recovery accounting stay
 unchanged. Older kernels without USO retain TCP and checksum offloads.
 
-The [matched release TCP observations](benches/tap-tcp-input.json) use QinQ,
+The [matched release TCP observations](../../benches/tap-tcp-input.json) use QinQ,
 inner MTU 1500, eight workers/lanes, twenty seconds per point, and concurrent
 forward/reverse iperf3 connections. Each point starts fresh daemons. Application
 writes are 64 KiB; TCP chooses its segment sizes and sending rate.
@@ -9531,14 +9555,14 @@ or the real lossy-path target.
 ## Larger retention quota worsens overload (November 8)
 
 The review's proposed frame-limit increase does not fix the current bottleneck.
-A [12288-credit candidate](benches/retention-12k.patch) raises the eight-owner
+A [12288-credit candidate](../../benches/retention-12k.patch) raises the eight-owner
 quota from 1024 to 1536. The 2 MiB fresh-work cap, source buffers, byte limits,
 deadlines and receive limits stay unchanged. It passes 349 ordinary release
 tests, strict Clippy, and 81 kernel plus three runtime tests on Linux 6.8 and
 7.0. A 16384-credit predecessor fails the existing default-memory regression:
 the normal eight-worker fixture needs 274,655,641 bytes, exceeding 256 MiB.
 
-[Matched release observations](benches/tap-retention-12k.json) use the existing
+[Matched release observations](../../benches/tap-retention-12k.json) use the existing
 twenty-second QinQ workload with sixteen flows each way and active PMTU
 discovery capped at 1500 outer bytes. CPU percentages are per daemon; 100%
 is one core.
@@ -9579,12 +9603,12 @@ earlier. Loaded-RTT and lossy-path measurements must guide any later increase.
 
 ## TAP gating mostly reflects exhausted retention credits (November 8)
 
-A [temporary diagnostic](benches/tap-input-gate.patch) observes registered TAPs
+A [temporary diagnostic](../../benches/tap-input-gate.patch) observes registered TAPs
 once per worker/session turn, reusing the existing clock value. It records
 pending-input gates, spare physical credits, blocked expansion, sampled
 durations and successful read-readiness changes. The original scheduling,
 deadlines, quotas and 2 MiB fresh-work cap remain unchanged. The
-[release-musl A/B/A observations](benches/tap-input-gate.json) use eight lanes
+[release-musl A/B/A observations](../../benches/tap-input-gate.json) use eight lanes
 and the same QinQ workload:
 
 | Build | Offered each way | Delivered Gbit/s L→R / R→L | Missing % L→R / R→L | CPU % L / R |
@@ -9649,7 +9673,7 @@ credits, cleanup and generation replacement.
 The twenty-second single-lane sequence uses ordinary release-musl builds,
 eight workers/TAP queues, 1522-byte double-tagged frames, sixteen simultaneous
 flows each way and the unchanged 1452-byte outer UDP cap with active discovery.
-[Raw observations](benches/tap-fresh-admission.json) include offered load,
+[Raw observations](../../benches/tap-fresh-admission.json) include offered load,
 generator/receiver CPU, daemon/thread CPU, expiry classes and kernel counters.
 
 | Build | Offered each way | Delivered Gbit/s L→R / R→L | Missing % L→R / R→L | CPU % L / R |
@@ -9674,7 +9698,7 @@ frames. A fully submitted expiry is not proof of lost inner traffic.
 Excess offered load is still dropped; preserving goodput does not make the
 94% unlimited missing fraction acceptable at the requested capacity.
 
-A separate [instrumented build](benches/fresh-admission-timing.patch) confirms
+A separate [instrumented build](../../benches/fresh-admission-timing.patch) confirms
 the expected deadline effect. Under unlimited load, 91.34 / 91.34% of final
 original submissions retain more than 10 ms before expiry; only 0.042 / 0.063%
 have at most 250 µs. The earlier timing baseline had 58.87 / 50.63% in that
@@ -9731,10 +9755,10 @@ at unlimited load. Admission pressure remains 16,204 / 2,904; it does not fix
 this separate ceiling. The measured rates overlap the controls closely,
 including a reverse result below both controls.
 
-The [read8 experiment](benches/gso-read8.patch) increases recognized-GSO read
+The [read8 experiment](../../benches/gso-read8.patch) increases recognized-GSO read
 batches from four sources to eight, retaining local-input and expansion
 budgets. Its gains are modest and need repetition. The
-[sample-free retirement experiment](benches/sample-free-retirement.patch)
+[sample-free retirement experiment](../../benches/sample-free-retirement.patch)
 omits owner reports with no sampler handles while preserving per-number
 retirement budgets, pinned histories, quiescence and continuation across
 more than 64 lanes. It reduces report traffic and CPU, with no substantial
@@ -9759,10 +9783,10 @@ Two isolated candidates address different parts of the single-lane collapse.
 Priority abandonment lets an advisory for a partially submitted original
 replace metadata for a fully submitted frame when the fixed pool is full.
 It retains the existing coalescing, deadlines and retry limits.
-The [incremental patch](benches/source-abandon-priority.patch) follows the
+The [incremental patch](../../benches/source-abandon-priority.patch) follows the
 three abandonment patches below.
 
-A separate [128 KiB admission candidate](benches/fresh-admission-128k.patch)
+A separate [128 KiB admission candidate](../../benches/fresh-admission-128k.patch)
 bounds fresh logical bytes per lane, including unexpanded GSO children and
 their repeated headers. Successful original submissions release that budget;
 repairs do not consume it. One oversized legal source is permitted only when
@@ -9772,7 +9796,7 @@ The new `tx_backlog_drops` counter is a subset of source queue drops.
 The twenty-second release-musl sequence is **baseline, priority abandonment,
 128 KiB admission, baseline**. Both candidates share these controls; these
 are not two separate adjacent A/B/A comparisons. There is one TX lane, with
-eight workers and TAP queues. [All sixteen observations](benches/tap-admission-priority.json)
+eight workers and TAP queues. [All sixteen observations](../../benches/tap-admission-priority.json)
 include the 21 Gbit/s points, binary identities, actual offered load and counters.
 
 | Build | Offered each way | Delivered Gbit/s L→R / R→L | Missing % L→R / R→L | CPU % L / R |
@@ -9839,8 +9863,8 @@ establish a transport speedup.
 
 Two twenty-second release-musl A/B/A sequences repeat the same QinQ workload,
 with eight TX lanes and then one. Both retain eight workers/TAP queues.
-[All 24 observations](benches/tap-lazy-coverage.json) include the 1 and
-21 Gbit/s points omitted here. The [patch](benches/lazy-coverage.patch)
+[All 24 observations](../../benches/tap-lazy-coverage.json) include the 1 and
+21 Gbit/s points omitted here. The [patch](../../benches/lazy-coverage.patch)
 applies to the ordinary baseline, without abandonment or timing instrumentation.
 
 | TX lanes | Build | Offered each way | Delivered Gbit/s L→R / R→L | Missing % L→R / R→L | CPU % L / R |
@@ -9896,8 +9920,8 @@ counters and clock reads add measurement overhead.
 
 A twenty-second release-musl A/B/A sequence uses one TX lane, eight workers
 and TAP queues, and the same QinQ workload and placement as the abandonment
-experiments. [Raw results](benches/tap-expiry-timing.json) retain all twelve
-points and histograms. The [diagnostic patch](benches/expiry-timing.patch)
+experiments. [Raw results](../../benches/tap-expiry-timing.json) retain all twelve
+points and histograms. The [diagnostic patch](../../benches/expiry-timing.patch)
 applies to the ordinary baseline; it is not production code.
 
 | Build | Offered each way | Delivered Gbit/s L→R / R→L | Missing % L→R / R→L | CPU % L / R |
@@ -9950,9 +9974,9 @@ Matched twenty-second release-musl A/B/A sweeps repeat the packed experiment
 below, separately with eight transmit lanes and one. Both use eight workers
 and TAP queues. The single-lane harness changes only `tx_lanes = $workers` to
 `tx_lanes = 1` in `benches/tap_transport.sh`.
-[All 24 observations](benches/tap-source-abandon-coalesced.json) include the
+[All 24 observations](../../benches/tap-source-abandon-coalesced.json) include the
 1 Gbit/s points, actual offered rates, CPU, drop counters and binary identities.
-The [incremental patch](benches/source-abandon-coalesced.patch) applies after
+The [incremental patch](../../benches/source-abandon-coalesced.patch) applies after
 the two abandonment patches below; production remains unchanged.
 
 | TX lanes | Build | Offered each way | Delivered Gbit/s L→R / R→L | Missing % L→R / R→L | CPU % L / R |
@@ -10022,9 +10046,9 @@ the ordinary baseline with this candidate: eight transmit lanes, then one.
 Both retain eight workers and TAP queues, sixteen QinQ flows, 1522-byte frames,
 fixed CPU placement, 500-entry TAP queues and active PMTU capped at a
 1452-byte UDP payload. Builds, kernel tests and Git packing were stopped
-during load. [Raw observations](benches/tap-source-abandon-batched.json)
+during load. [Raw observations](../../benches/tap-source-abandon-batched.json)
 contain all 24 points, counter units and binary/source identities.
-The [incremental patch](benches/source-abandon-batched.patch) applies after
+The [incremental patch](../../benches/source-abandon-batched.patch) applies after
 the unbatched patch below; neither is applied to production.
 
 | TX lanes | Build | Offered each way | Delivered Gbit/s L→R / R→L | Missing % L→R / R→L | CPU % L / R |
@@ -10121,9 +10145,9 @@ uninstrumented binaries at normal controller settings. They use eight workers
 and lanes, sixteen QinQ flows, 1522-byte frames, 500-entry TAP queues, fixed CPU
 placement, and active PMTU capped at a 1452-byte UDP payload. Builds, kernel
 tests and Git packing were stopped during load.
-[Raw observations](benches/tap-source-abandon-unbatched.json) retain binaries,
+[Raw observations](../../benches/tap-source-abandon-unbatched.json) retain binaries,
 source revision, all counters and distinct CPU/counter observation intervals.
-The [candidate patch](benches/source-abandon-unbatched.patch) preserves the
+The [candidate patch](../../benches/source-abandon-unbatched.patch) preserves the
 rejected implementation and its regression tests.
 
 | Build | Offered each way | Delivered Gbit/s L→R / R→L | Missing % L→R / R→L | CPU % L / R |
@@ -10177,7 +10201,7 @@ instrumented baseline and placement as the colocation comparison below.
 They retain eight distributed transmit lanes, normal controller settings,
 sixteen QinQ flows, 1522-byte frames, active PMTU capped at 1452-byte UDP
 payloads, and 500-entry TAP queues. No local builds, kernel tests or Git
-packing overlap load. [Raw observations](benches/tap-sender-handoff-budget.json)
+packing overlap load. [Raw observations](../../benches/tap-sender-handoff-budget.json)
 record binaries, source chain, CPU, counter intervals and all twelve points.
 
 | Build | Offered each way | Delivered Gbit/s L→R / R→L | Missing % L→R / R→L | CPU % L / R |
@@ -10209,7 +10233,7 @@ focused coalesced-wakeup/control-order regression and all three original runtime
 tests with unchanged deadlines and allocation assertions. The original kernel
 suite has 71 passes and three failures: those fixtures allow 32 drain turns for
 a 1024-event backlog, insufficient with quota 8. This is not a passing full
-kernel suite. The [candidate patch](benches/sender-handoff-budget.patch)
+kernel suite. The [candidate patch](../../benches/sender-handoff-budget.patch)
 preserves the experiment; it is not applied to production.
 
 ## Eight-lane transmit-owner colocation (November 8)
@@ -10229,7 +10253,7 @@ Both builds include the empty-MTU-schedule fix and normal controller settings.
 The twenty-second bidirectional release-musl A/B/A sweeps use sixteen QinQ
 flows, 1522-byte frames, active PMTU capped at 1452-byte UDP payloads, fixed CPU
 placement and 500-entry TAP queues. Local builds, kernel tests and Git packing
-were stopped throughout load. [Raw observations](benches/tap-sender-colocated.json)
+were stopped throughout load. [Raw observations](../../benches/tap-sender-colocated.json)
 include exact binaries, source chain, counters and separate CPU/counter intervals.
 
 | Build | Offered each way | Delivered Gbit/s L→R / R→L | Missing % L→R / R→L | CPU % L / R |
@@ -10290,9 +10314,9 @@ records 50 passes and 24 failures in fixtures assuming distributed transmit
 ownership. This is a diagnostic, not a fully validated production alternative.
 
 Reproduce from `9747161`, applying the
-[service instrumentation](benches/sender-service-diagnostic.patch) and
-[empty-MTU guard](benches/sender-empty-mtu-schedule.patch) to both builds, then
-the [colocation patch](benches/sender-colocated-experiment.patch) to the candidate.
+[service instrumentation](../../benches/sender-service-diagnostic.patch) and
+[empty-MTU guard](../../benches/sender-empty-mtu-schedule.patch) to both builds, then
+the [colocation patch](../../benches/sender-colocated-experiment.patch) to the candidate.
 Build release-musl with all features and `UNQUIC_CONTROLLER_DIAGNOSTIC` unset.
 
 ## Receive-only worker timer spin (November 8)
@@ -10320,7 +10344,7 @@ same diagnostic binary source, eight workers and TAP queues, sixteen QinQ flows
 per direction, 1522-byte frames and active PMTU capped at 1452-byte UDP payloads.
 Only the empty-schedule deadline guard differs between binaries. The original
 binary is measured again after the fixed build; no local builds, kernel tests
-or Git packing overlap load. [Raw observations](benches/tap-receive-only-timer.json)
+or Git packing overlap load. [Raw observations](../../benches/tap-receive-only-timer.json)
 include exact hashes and the source delta.
 
 | One wire lane | Offered each way | Delivered Gbit/s L→R / R→L | Missing % L→R / R→L | CPU % L / R |
@@ -10423,10 +10447,10 @@ image and the corrected snapshot harness. Actual socket receive buffers are
 425,984 bytes; the older larger-buffer runs are not causal controls. No local
 builds, kernel tests or Git packing overlap load.
 
-[Raw observations](benches/tap-sender-owner-budget.json) include binary hashes,
+[Raw observations](../../benches/tap-sender-owner-budget.json) include binary hashes,
 offered load, flow/thread data, service counters and separate drop sources.
-The [candidate patch](benches/sender-owner-budget-experiment.patch) applies
-after the existing [service diagnostic](benches/sender-service-diagnostic.patch)
+The [candidate patch](../../benches/sender-owner-budget-experiment.patch) applies
+after the existing [service diagnostic](../../benches/sender-service-diagnostic.patch)
 on `9747161`. The later PTO target-fairness change is absent from every measured
 binary.
 
@@ -10601,8 +10625,8 @@ errors, outer fragments, invalid or duplicate application records and
 reordered records. The diagnostic remains unapplied; instrumentation and
 scheduling variation prevent treating it as a speed comparison.
 
-[Raw measurements](benches/tap-sender-service.json) include both production
-brackets. The [diagnostic patch](benches/sender-service-diagnostic.patch)
+[Raw measurements](../../benches/tap-sender-service.json) include both production
+brackets. The [diagnostic patch](../../benches/sender-service-diagnostic.patch)
 reproduces the counters and sampled timing.
 
 ### Service timing after rate/window relief
@@ -10740,9 +10764,9 @@ eligible send time. That fact does not establish its performance cost. Exact
 grant sizes, epoch occupancy and sampled handoff/service delays are the next
 measurements.
 
-[Raw results](benches/tap-controller-limits.json) retain actual offered load,
+[Raw results](../../benches/tap-controller-limits.json) retain actual offered load,
 thread CPU and all drop counters. The
-[diagnostic patch](benches/controller-limits-diagnostic.patch) reproduces each
+[diagnostic patch](../../benches/controller-limits-diagnostic.patch) reproduces each
 compile-time override. Both original performance targets remain open.
 
 ## Liveness probes under DATA pressure (November 7)
@@ -10827,8 +10851,8 @@ a bottleneck. Controller rate/window limits and service delay still need
 separate measurements.
 
 Raw results, hashes and CPU/drop attribution are in
-[benches/tap-pacing-credit.json](benches/tap-pacing-credit.json); the exact
-candidate is [benches/pacing-credit-diagnostic.patch](benches/pacing-credit-diagnostic.patch).
+[benches/tap-pacing-credit.json](../../benches/tap-pacing-credit.json); the exact
+candidate is [benches/pacing-credit-diagnostic.patch](../../benches/pacing-credit-diagnostic.patch).
 Both performance targets remain unmet.
 
 ## DATA-quoted Packet Too Big validation (November 7)
@@ -10914,8 +10938,8 @@ All three runs have zero outer socket overflow, outer UDP errors, inner UDP
 errors, outer fragments, corrupt records and duplicate inner delivery. Complete
 frame reordering reaches 0.00202%. The container cgroup reports no CPU quota
 and zero throttling; ancestor restrictions were not inspected.
-[Raw measurements](benches/tap-recovery-counters.json) retain worker deltas,
-live gauges and cgroup readings; [the diagnostic patch](benches/recovery-live-snapshots.patch)
+[Raw measurements](../../benches/tap-recovery-counters.json) retain worker deltas,
+live gauges and cgroup readings; [the diagnostic patch](../../benches/recovery-live-snapshots.patch)
 reproduces the sampling. An excluded pilot signaled receivers during load and
 exhausted their two-sample storage, truncating its goodput interval to ten
 seconds. The corrected runs signal receivers only at the interval boundaries.
@@ -10960,7 +10984,7 @@ and generation replacement after an empty-history scan. All 25 sender kernel
 checks and the two-loss/late-original runtime relay pass, along with 344
 all-feature and 335 default release tests, Clippy and formatting.
 
-[Twelve release observations](benches/tap-loss-fence.json) retain the preceding
+[Twelve release observations](../../benches/tap-loss-fence.json) retain the preceding
 QinQ profile, generator and placement. The ascending twenty-second sweep is:
 
 | Requested Gbit/s each way | Delivered Gbit/s | Missing after drain % | Daemon CPU % |
@@ -11048,7 +11072,7 @@ counts cannot be treated as an exact count of missing inner frames.
 
 ## Recovery-build overload regression (November 7)
 
-[Fifteen release observations](benches/tap-runtime-recovery.json) compare
+[Fifteen release observations](../../benches/tap-runtime-recovery.json) compare
 `d9867fa` with the preceding production binary. The profile remains eight
 workers, sixteen flows each way, QinQ, 1522-byte frames, 44-segment input batches,
 500-entry TAP queues and active discovery capped at 1452-byte outer UDP payloads.
@@ -11122,7 +11146,7 @@ RTT changes and exact buffer-credit return. The change passes 344 all-feature
 and 335 default-feature release tests, both Clippy configurations, formatting
 and four targeted kernel checks.
 
-[Twelve release observations](benches/tap-source-deadline.json) use the same
+[Twelve release observations](../../benches/tap-source-deadline.json) use the same
 profile as the recovery-build comparison. They establish no general throughput
 gain. The source fix does not resolve admission pressure or the overload decline.
 
@@ -11171,7 +11195,7 @@ cancellation. The change passes 344 all-feature and 335 default release tests,
 Clippy, formatting, 23 sender kernel tests and the end-to-end two-loss/late-original
 recovery test. No buffer, deadline or grant limit was enlarged.
 
-[Twelve release observations](benches/tap-repair-fairness.json) retain the same
+[Twelve release observations](../../benches/tap-repair-fairness.json) retain the same
 QinQ profile. The defect is reproduced and fixed, but throughput remains far
 below target and the measurements establish no general performance gain.
 
@@ -11264,7 +11288,7 @@ ACK progress; that service delay remains a gap despite the regression test passi
 
 ## First paced sender sweep (November 7)
 
-[Four release observations](benches/tap-sender-integration.json) measure
+[Four release observations](../../benches/tap-sender-integration.json) measure
 `c999431` with eight workers per daemon, sixteen flows each way, QinQ,
 1522-byte frames, 44-segment generator batches, 500-entry TAP queues and a
 1452-byte outer UDP ceiling. Each point lasts twenty seconds; the same daemons
@@ -11293,7 +11317,7 @@ must not be used as steady-load controller rates.
 
 ## Refresh overtaken sender identities (November 7)
 
-[The matched release sweep](benches/tap-sender-refresh.json) uses the fairness
+[The matched release sweep](../../benches/tap-sender-refresh.json) uses the fairness
 build plus local refresh of unsent packet numbers. Feedback keeps its scheduling
 priority. DATA headers, History reservations and sampler identities move together
 under the original grant; payloads, byte limits and deadlines stay unchanged.
@@ -11332,7 +11356,7 @@ measurement. Grant scheduling and controller limitation still need attribution.
 
 ## Larger burst after identity refresh: still an experiment (November 7)
 
-[The normal-release cap64 candidate](benches/tap-sender-refresh-cap64.json)
+[The normal-release cap64 candidate](../../benches/tap-sender-refresh-cap64.json)
 changes only the three DATA burst limits from 16 to 64 maximum datagrams.
 BBR's runtime quantum still caps the combined outstanding allowance at 64 KiB.
 Packet MTUs, congestion windows, grant lifetimes and buffer sizes are unchanged.
@@ -11362,10 +11386,10 @@ deadline and loss-scan work; it does not establish their contribution.
 
 ## Controller timing diagnostic (November 7)
 
-[Two instrumented 60-second 21G points](benches/tap-sender-controller-diagnostic.json)
+[Two instrumented 60-second 21G points](../../benches/tap-sender-controller-diagnostic.json)
 deliver 1.60 / 1.54 and 1.53 / 1.48 Gbit/s, using 188 / 180 and 189 / 180%
 daemon CPU. They use cap64 and temporary fixed counters, clock reads and 1Hz
-monitor snapshots. The [reproduction patch](benches/sender-controller-diagnostic.patch)
+monitor snapshots. The [reproduction patch](../../benches/sender-controller-diagnostic.patch)
 applies to `13cdebd`; these are not normal-release acceptance results.
 
 Across the load intervals, issuance is open 81–86% of the time, closing takes
@@ -11394,9 +11418,9 @@ release tests, Clippy and 56 short container tests.
 
 A completed ACK schedules a fresh loss pass from the retained history floor.
 Even one outstanding tail packet can require walking roughly 1,024 bitmap words
-over 16 worker turns. [A separate instrumented sweep](benches/tap-sender-loss-scan-diagnostic.json)
+over 16 worker turns. [A separate instrumented sweep](../../benches/tap-sender-loss-scan-diagnostic.json)
 counts that work using the controller diagnostic plus
-[fixed scan counters](benches/sender-loss-scan-diagnostic.patch).
+[fixed scan counters](../../benches/sender-loss-scan-diagnostic.patch).
 
 | Requested Gbit/s each way | Delivered Gbit/s | Missing after drain % | Daemon CPU % | Bitmap reads, millions | Empty reads % | Scan continuations |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -11415,11 +11439,11 @@ errors, invalid/duplicate/out-of-window/wrong-run records, reordering and outer
 fragmentation remain zero at every point. These are diagnostic results, not a
 normal-release acceptance sweep.
 
-The [matched summary-index treatment](benches/tap-sender-loss-summary-diagnostic.json)
+The [matched summary-index treatment](../../benches/tap-sender-loss-summary-diagnostic.json)
 adds 128 bytes per history and charges both index and primary-word reads to the
 existing work budget. It preserves late-ACK metadata, fixed scan endpoints and
 one read per packet in dense histories. The
-[treatment patch](benches/sender-loss-summary-diagnostic.patch) applies after the
+[treatment patch](../../benches/sender-loss-summary-diagnostic.patch) applies after the
 two diagnostic patches above.
 
 | Requested Gbit/s each way | Delivered Gbit/s | Missing after drain % | Daemon CPU % | Bitmap reads, millions | Scan continuations |
@@ -11441,8 +11465,8 @@ remains. Ordinary release measurements follow separately.
 
 ## Empty-history index: normal release comparison (November 7)
 
-The [clock-corrected baseline](benches/tap-sender-clock.json) and
-[summary-index build](benches/tap-sender-loss-summary.json) retain the normal
+The [clock-corrected baseline](../../benches/tap-sender-clock.json) and
+[summary-index build](../../benches/tap-sender-loss-summary.json) retain the normal
 sixteen-datagram cap. Each runs the same four twenty-second points with retained
 daemons and no diagnostic instrumentation or concurrent builds/tests.
 
@@ -11481,14 +11505,14 @@ boundary evidence into the new round. A proven application-limited idle restart
 clears both layers; zero inflight with queued work does not. Regressions cover
 first-flight and boundary ACKs, unused/full-window grants, and idle versus queued
 restarts. The precise tracking interpretation is documented with the
-[draft-07 vectors](tests/vectors/bbr-07/README.md). No throughput gain is attributed
+[draft-07 vectors](../../tests/vectors/bbr-07/README.md). No throughput gain is attributed
 to this correctness fix before measurement. The fix passes 338 release tests,
 Clippy and 56 short container tests; foreign-move reconnect takes 1.00 second
 in this observation.
 
 ## Larger burst with indexed loss scans (November 7)
 
-[Two independent ordinary-release sweeps](benches/tap-sender-summary-cap64.json)
+[Two independent ordinary-release sweeps](../../benches/tap-sender-summary-cap64.json)
 repeat the cap64 candidate on `0894c5d`, after the clock and sparse-scan fixes
 but before the packet-round correction. Each retains its own daemon pair across
 four twenty-second points. The candidate changes only the three DATA burst caps;
@@ -11516,7 +11540,7 @@ records, duplicates, reordering and outer fragmentation remain zero.
 
 ## Adopted bounded DATA burst (November 7)
 
-The [combined normal-release sweep](benches/tap-sender-window-cap64.json)
+The [combined normal-release sweep](../../benches/tap-sender-window-cap64.json)
 adds the packet-round window-use correction to the indexed cap64 build.
 The production DATA cap is now 64 maximum datagrams, still bounded by the
 controller's 64 KiB quantum across all workers. Control traffic keeps its
@@ -11543,10 +11567,10 @@ and filtered PTB, the normal upward retry and zero outer fragmentation.
 
 ## Grant-wait attribution (November 7)
 
-The [Open-phase diagnostic](benches/tap-sender-open-diagnostic.json) separates
+The [Open-phase diagnostic](../../benches/tap-sender-open-diagnostic.json) separates
 pacing, window, burst, sampling-pool and ready waits from absence of queued
 requests and work inside owner operations. Its
-[patch](benches/sender-open-diagnostic.patch) builds on the earlier diagnostic
+[patch](../../benches/sender-open-diagnostic.patch) builds on the earlier diagnostic
 patches; the clock and packet-round corrections remain absent for comparison.
 It adds counters, clocks and bounded request scans, so it is not an acceptance
 build. The load-only timing summaries use before/sent monitor snapshots;
@@ -11578,11 +11602,11 @@ and ACK queue residence need measurement.
 
 ## ACK range overhead and control-budget pressure (November 7)
 
-The [fresh-clock ACK diagnostic](benches/tap-sender-ack-timing-diagnostic.json)
+The [fresh-clock ACK diagnostic](../../benches/tap-sender-ack-timing-diagnostic.json)
 measures actual socket-receive, snapshot-construction, coordinator-enqueue and
 successful pre-syscall times. The
-[reason patch](benches/sender-ack-reason-diagnostic.patch) and
-[timing patch](benches/sender-ack-timing-diagnostic.patch) extend the Open
+[reason patch](../../benches/sender-ack-reason-diagnostic.patch) and
+[timing patch](../../benches/sender-ack-timing-diagnostic.patch) extend the Open
 diagnostic above. An earlier counter used the cached worker-turn timestamp as
 construction time; its apparent queue delay included work before construction.
 The corrected counters separate that offset and reconcile queue time exactly
@@ -11603,9 +11627,9 @@ threshold and packet-gap causes can overlap on equal deadlines.
 | Actual construction to successful syscall | 221.02 | 189.19 |
 | Highest acknowledged packet's socket receive to construction | 92.94 | 78.18 |
 
-The [matched control-rate experiment](benches/tap-sender-ack-rate-diagnostic.json)
+The [matched control-rate experiment](../../benches/tap-sender-ack-rate-diagnostic.json)
 changes only the control byte ceiling from 4 to 16 MiB/s; its
-[patch](benches/sender-ack-rate-diagnostic.patch) retains the sixteen-packet
+[patch](../../benches/sender-ack-rate-diagnostic.patch) retains the sixteen-packet
 burst and all other scheduling rules. Both are instrumented release builds
 from the same diagnostic lineage, without the later startup-clock and
 packet-round corrections. Each uses a fresh container and four retained-daemon
@@ -11661,7 +11685,7 @@ Other regressions cover reservation survival through grant recycling, physical
 partial sends, canceled higher reservations, expiry, MTU shrink and quiescence.
 Controls and discarded plans can still create gaps in production.
 
-The [normal release sweep](benches/tap-sender-retained-suffix.json) uses the same
+The [normal release sweep](../../benches/tap-sender-retained-suffix.json) uses the same
 controller, control ceiling, memory limits, PMTU discovery and harness as the
 cap64 baseline. Four twenty-second points share retained daemons; builds and
 other tests do not overlap load. L→R / R→L pairs are simultaneous, and 100% CPU
@@ -11697,8 +11721,8 @@ ICMPv6 PTB, the normal upward retry and zero outer fragmentation.
 
 ## ACK timing after suffix retention (November 7)
 
-The [matched current-source diagnostic](benches/tap-sender-retained-ack-diagnostic.json)
-applies identical [instrumentation](benches/sender-current-ack-diagnostic.patch)
+The [matched current-source diagnostic](../../benches/tap-sender-retained-ack-diagnostic.json)
+applies identical [instrumentation](../../benches/sender-current-ack-diagnostic.patch)
 to the cap64 baseline and retained-suffix build. Both include the startup-clock
 and packet-round corrections. Each runs four twenty-second points with the
 same placement and active PMTU discovery, without concurrent builds or tests.
@@ -11730,7 +11754,7 @@ ready work waiting for service occupies 8.91 / 9.43%. Closing occupies
 window constraints from the reduced ACK-control delay; they do not establish
 the CPU ceiling.
 
-A [normal-release control-rate experiment](benches/tap-sender-retained-control16.json)
+A [normal-release control-rate experiment](../../benches/tap-sender-retained-control16.json)
 then raises only the control ceiling from 4 to 16 MiB/s, retaining the literal
 sixteen-datagram burst and all other limits.
 
@@ -11754,9 +11778,9 @@ passed the complete runtime acceptance suite. Production stays at 4 MiB/s.
 Three normal release experiments use `aa1ca3d`, the same generator and
 twenty-second retained-daemon sweep. None is adopted. Reproduction patches
 and full four-point results are retained for
-[ACK packing](benches/tap-sender-ack-pack-experiment.json),
-[a three-quanta offload floor](benches/tap-sender-offload-budget-experiment.json)
-and [that floor with 16 MiB/s control](benches/tap-sender-offload-control-experiment.json).
+[ACK packing](../../benches/tap-sender-ack-pack-experiment.json),
+[a three-quanta offload floor](../../benches/tap-sender-offload-budget-experiment.json)
+and [that floor with 16 MiB/s control](../../benches/tap-sender-offload-control-experiment.json).
 
 ACK packing combines up to four already eligible same-session ACK records
 within the base packet ceiling. It preserves the 64-record control turn
@@ -11812,7 +11836,7 @@ No builds or other tests ran during the load intervals.
 
 The new `ack_buffer_drops` counter isolates ACK records rejected when all
 reserved incoming ACK buffers are busy. It remains included in `queue_drops`.
-The [matched four-versus-sixteen-buffer sweep](benches/tap-sender-ack-pool.json)
+The [matched four-versus-sixteen-buffer sweep](../../benches/tap-sender-ack-pool.json)
 uses `aa1ca3d` plus that counter, with retained DATA suffixes and the production
 window/control policy. Existing dependent queue capacities and memory accounting
 follow the buffer constant; the treatment changes no processing budget.
@@ -11851,7 +11875,7 @@ No build or other test overlapped a load interval.
 
 ## Retained-tail request sizes (November 7)
 
-A [release diagnostic](benches/tap-sender-request-size-diagnostic.json) counts
+A [release diagnostic](../../benches/tap-sender-request-size-diagnostic.json) counts
 fresh and retained requests, received DATA grants and successful small-tail
 submissions with waiting same-lane frames. It uses the production four-buffer,
 one-quantum and 4 MiB/s policies. Histograms count grants, not packets; their
@@ -11900,7 +11924,7 @@ buffers. Retained packet numbers, bytes and lengths stay unchanged, including
 the final short datagram. The existing frame, packet, byte and turn limits apply;
 no persistent storage or syscall is added.
 
-[Two matched release sweeps per build](benches/tap-sender-retained-refill.json)
+[Two matched release sweeps per build](../../benches/tap-sender-retained-refill.json)
 compare the production four-ACK-buffer build with refill, in baseline/refill/
 refill/baseline order. Each sweep retains its daemons through twenty-second
 16G, 21G, unlimited and 16G-return points. Workload, CPU placement, active PMTU
@@ -11972,7 +11996,7 @@ in the refill sweep.
 
 ## Sixty-second refill follow-up (November 7)
 
-[Three sixty-second points](benches/tap-sender-refill-register-long.json)
+[Three sixty-second points](../../benches/tap-sender-refill-register-long.json)
 measure the final tree with both refill and registration ordering. The daemons
 remain running through paced, unlimited and paced-return points, with the same
 QinQ workload and CPU placement as the shorter sweeps. No builds, other tests
@@ -12010,7 +12034,7 @@ behavior and the 64-entry handoff budget. The regression now settles the shared
 charge and still hands off the next foreign worker's permit. Long or blocked
 queues may defer reports; this is not an unbounded drain.
 
-[Matched normal release sweeps](benches/tap-sender-local-feedback.json) compare
+[Matched normal release sweeps](../../benches/tap-sender-local-feedback.json) compare
 the previous combined build with this change. Each keeps its daemons through
 sixty-second 21G, unlimited and 21G-return points. QinQ frames, CPU placement,
 active discovery and the 1452-byte outer UDP ceiling are unchanged. No builds,
@@ -12051,7 +12075,7 @@ filtered PTB, the normal upward retry interval and no outer fragments.
 
 ## Offered-rate range after local feedback fix (November 7)
 
-[Nine twenty-second release points](benches/tap-sender-local-feedback-low-rate.json)
+[Nine twenty-second release points](../../benches/tap-sender-local-feedback-low-rate.json)
 start at 0.5 Gbit/s each way, rise to 21 Gbit/s, then run unlimited. They retain
 the same daemons and controller state, testing load adaptation as well as
 forwarding. The binary is the normal release build of `db69631`; placement,
@@ -12097,10 +12121,10 @@ that does not explain away the sender's overload decline.
 
 ## Foreign sender handoff timing (November 7)
 
-A [temporary diagnostic](benches/sender-handoff-diagnostic-v1.patch) measures
+A [temporary diagnostic](../../benches/sender-handoff-diagnostic-v1.patch) measures
 foreign Permit, Complete and Report handoffs without changing notification
 placement, pacing or transport timestamps.
-[The release sweep](benches/tap-sender-handoff-diagnostic-v1.json) repeats the
+[The release sweep](../../benches/tap-sender-handoff-diagnostic-v1.json) repeats the
 same nine offered rates as the normal build above. It uses pooled timestamp
 fields and fixed worker-local counters; no hot allocation or lock is added.
 The compiled musl timing test makes no `clock_gettime` syscall on the tested
@@ -12149,11 +12173,11 @@ is unchanged.
 
 ## Outgoing sender queue timing (November 7)
 
-The [second diagnostic](benches/sender-handoff-diagnostic-v2.patch) adds the
+The [second diagnostic](../../benches/sender-handoff-diagnostic-v2.patch) adds the
 missing outgoing-queue boundary. Its first timestamp survives failed pushes;
 only successful foreign handoffs contribute to the queue mean. Local messages
 are excluded. The existing notification and consumer timestamps are unchanged.
-[All nine release observations](benches/tap-sender-handoff-diagnostic-v2.json)
+[All nine release observations](../../benches/tap-sender-handoff-diagnostic-v2.json)
 retain the same ascending rates, twenty-second duration and placement as above.
 
 | Requested Gbit/s each way / message | Queue insertion → pre-push, mean µs (L / R) | Pre-push → notification, mean µs (L / R) | Pre-push → consumer, mean µs (L / R) |
@@ -12192,13 +12216,13 @@ again makes zero clock syscalls on this host. Production source is unchanged.
 
 ## Earlier completion handoff: normal release comparison (November 7)
 
-A [two-line experiment](benches/sender-early-handoff.patch) flushes sender
+A [two-line experiment](../../benches/sender-early-handoff.patch) flushes sender
 messages and notifications at the end of sender service, before receive/TAP
 work. The existing turn-tail flush, bounded message sweep, destination FIFO,
 pacing and queue limits remain unchanged. It adds no hot allocation or lock,
 but can cause more notification syscalls.
 
-[Twenty-two normal-release observations](benches/tap-sender-early-handoff.json)
+[Twenty-two normal-release observations](../../benches/tap-sender-early-handoff.json)
 compare this with `0c4b5ac`, without diagnostic timestamps. Four fresh-daemon
 sweeps run in baseline/candidate/candidate/baseline order, each at 4G, 8G, 21G
 and unlimited for twenty seconds per point. The same daemons persist within
@@ -12257,14 +12281,14 @@ advances the pacing deadline, so later workers cannot fill the same available
 quantum in that pass. A two-worker regression reproduces this: two 1280-byte
 requests fit the current window and quantum, but only one receives permission.
 
-The [isolated candidate](benches/sender-grant-pass.patch) lets one explicit
+The [isolated candidate](../../benches/sender-grant-pass.patch) lets one explicit
 request pass share that burst. Its first grant meets the ordinary deadline;
 additional grants append their service time. All existing window, quantum,
 metadata, probe and work limits remain. A changed rate or burst cap, another
 pass, or issuance closure ends continuation. Unused completions do not refund
 pacing time. Public strict reservation APIs are unchanged.
 
-[The release measurements](benches/tap-sender-grant-pass.json) contain nine
+[The release measurements](../../benches/tap-sender-grant-pass.json) contain nine
 ascending twenty-second candidate points and a fresh baseline/candidate pair,
 each with sixty-second 21G, unlimited and 21G-return points. Daemons persist
 within each sweep. The usual eight-worker QinQ profile, active discovery,
@@ -12325,7 +12349,7 @@ Two normal-release sweeps use the ACK-pruning baseline, twenty-second points,
 retained daemons and the same placement as above. Neither uses temporary
 instrumentation, and no builds or tests overlap measurement.
 
-[Advancing priority after the first grant](benches/tap-sender-fairness.json)
+[Advancing priority after the first grant](../../benches/tap-sender-fairness.json)
 fixes deterministic worker starvation. The single-group regression previously
 selected worker 0 six times while worker 1 remained ready; it now alternates.
 A second regression checks three ready workers across two path groups.
@@ -12353,7 +12377,7 @@ and 51 short kernel tests. One reconnect takes 19.19 seconds; the existing
 service-delay gap remains. Full routed discovery subsequently passes with the
 control-overtaking fix, as recorded above.
 
-[Increasing only the DATA cap from 16 to 64 maximum datagrams](benches/tap-sender-current-cap64.json)
+[Increasing only the DATA cap from 16 to 64 maximum datagrams](../../benches/tap-sender-current-cap64.json)
 uses the original request priority. It includes the current loss-before-PTO
 barrier, unlike the earlier instrumented cap experiment. BBR's quantum remains
 at most 64 KiB; the larger cap does not change the congestion window or packet MTU.
@@ -12376,7 +12400,7 @@ and outer fragmentation. Reordering stays below 0.0013%.
 
 ## Exact sender timing and notification experiment (November 7)
 
-[Two instrumented pairs](benches/tap-sender-notify-diagnostic.json) measure
+[Two instrumented pairs](../../benches/tap-sender-notify-diagnostic.json) measure
 phase transitions and successful-grant transit directly. The isolated build
 includes the experimental 64-datagram cap and ACK pruning, but predates the
 production loss-before-PTO barrier. Each point requests 21 Gbit/s each way
@@ -12404,7 +12428,7 @@ outside production. The JSON retains loss, per-worker CPU and drop attribution.
 
 ## ACK-pruning normal release sweep (November 7)
 
-[Four normal release observations](benches/tap-ack-prune.json) measure the
+[Four normal release observations](../../benches/tap-ack-prune.json) measure the
 ACK-boundary change on `2692895`, retaining the production 16-datagram burst
 cap. The profile and twenty-second points match the preceding sweep.
 
@@ -12434,7 +12458,7 @@ that service delay remains unresolved.
 
 ## Sender scheduling release sweep (November 7)
 
-[Four normal release observations](benches/tap-sender-turn.json) measure
+[Four normal release observations](../../benches/tap-sender-turn.json) measure
 `f0ccac0` with the same profile, twenty-second duration and retained daemons
 as the first paced sender sweep. Temporary diagnostics are absent. No builds
 or other tests overlap the workload.
@@ -12470,7 +12494,7 @@ Even when later credit fits sixteen, the request retains only ten. Reserving
 the prefix now restores the original plan on rejection; the same test then
 receives all sixteen packets in its grant.
 
-[Instrumented observations](benches/tap-sender-prefix-diagnostic.json) compare
+[Instrumented observations](../../benches/tap-sender-prefix-diagnostic.json) compare
 `c999431` with this fix alone. Both builds contain identical temporary counters
 and receive one statistics signal per second. Each pair uses two consecutive
 ten-second points at 21 Gbit/s requested each way, with the same QinQ profile
@@ -12515,7 +12539,7 @@ The linked diagnostic file includes its hash and counters.
 
 ### ACK application work
 
-[ACK scan diagnostics](benches/tap-ack-scan-diagnostic.json) use the experimental
+[ACK scan diagnostics](../../benches/tap-ack-scan-diagnostic.json) use the experimental
 cap64 build with counters for admitted ACKs, bitmap reads, application calls and
 new callbacks. Each ACK averaged 47.6 to 49.0 application bitmap reads and
 31.6 to 33.6 newly acknowledged packets, requiring 2.04 to 2.11 bounded calls.
@@ -12540,7 +12564,7 @@ explain this result. No performance target is waived.
 
 ## Bounded transmit expiry (November 6)
 
-[Twelve release observations](benches/tap-expiry.json) compare `edf2513`
+[Twelve release observations](../../benches/tap-expiry.json) compare `edf2513`
 with `ad17f54` (indexed transmit expiry) and include an intermediate heap prototype.
 The final change bounds cleanup to 64 expired frame views per worker turn,
 including prepared batches, and defers remaining expired data without sending
@@ -12600,7 +12624,7 @@ recovery nor congestion control explains away the remaining decline.
 
 ## ACK-enabled release comparison (November 6)
 
-[Eight observations](benches/tap-ack-control.json) compare `623beb5`, immediately
+[Eight observations](../../benches/tap-ack-control.json) compare `623beb5`, immediately
 before runtime ACK emission, with `8ac7608`. Both use musl release builds with
 full LTO, one codegen unit and identical dependencies. Each sweep keeps the same
 daemons, TAPs, sockets and private namespaces through four 60-second points;
@@ -12699,7 +12723,7 @@ per daemon, 16 flows each way and 500-entry TAP queues. The outer UDP ceiling
 is 1452 bytes; discovery remains enabled. QinQ and single-tag UDP use
 44-segment sources. SRv6 uses tagged, separately encapsulated IPv6 packets.
 Actual offered rate, CPU, per-worker counters and binary hashes are in
-[tap-transmit-storage.json](benches/tap-transmit-storage.json).
+[tap-transmit-storage.json](../../benches/tap-transmit-storage.json).
 Fresh process/socket placement can differ between observations; these
 single observations are not sufficient to attribute every throughput change.
 
@@ -12924,7 +12948,7 @@ The paced request is eight million frames/s per direction. A 64-byte frame
 has one VLAN and 18 UDP payload bytes; a 128-byte frame has QinQ and
 78 payload bytes. Gbit/s below counts UDP payload, not Ethernet overhead.
 Full counters, per-flow counts, CPU samples and binary hashes are in
-[tap-small-frame-storage.json](benches/tap-small-frame-storage.json).
+[tap-small-frame-storage.json](../../benches/tap-small-frame-storage.json).
 
 | Observation | Actual offered Gbit/s | Delivered Gbit/s | Million frames/s | Missing % | Daemon CPU % |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -13208,7 +13232,7 @@ Build the release daemon:
 cargo build --release --all-features --target x86_64-unknown-linux-musl
 ```
 
-Copy it and [tap_transport.sh](benches/tap_transport.sh) into a disposable
+Copy it and [tap_transport.sh](../../benches/tap_transport.sh) into a disposable
 container with no external network, tun, CAP_SYS_ADMIN, CAP_NET_ADMIN,
 CAP_NET_RAW, iproute2, iperf3 3.20, taskset, unshare, nsenter and POSIX utilities.
 The default CPU sets require CPUs 0–23. Generator/receiver CPU sets can be
@@ -13230,10 +13254,10 @@ and SIGUSR1 worker snapshots. It removes its namespaces and processes on exit.
 Collect results and delete the disposable container when testing is finished,
 including on failure.
 
-[tap_transport-overload.json](benches/tap_transport-overload.json) contains
+[tap_transport-overload.json](../../benches/tap_transport-overload.json) contains
 exact counts, durations, CPU ticks, counter deltas, revision/binary identities
 and profile samples for this investigation.
-[tap_transport-baseline.json](benches/tap_transport-baseline.json) preserves
+[tap_transport-baseline.json](../../benches/tap_transport-baseline.json) preserves
 the earlier `74adc30` unlimited-load baseline, which used the older
 `--bidir` generator profile and is not directly comparable to these sweeps.
 
@@ -13422,7 +13446,7 @@ and `EPOLLOUT` delivery while reads are disabled. Release/default suites,
 Clippy, the worker regressions and the forwarding/reconnect allocation test
 pass.
 
-[Calibrated profile data](benches/worker-turn-profile.json) records CPU stages
+[Calibrated profile data](../../benches/worker-turn-profile.json) records CPU stages
 every 256 turns and counts all TAP dispatches in complete one-second bins.
 The clock baseline is measured with consecutive thread-CPU clock reads and
 subtracted after aggregation. Tiny negative dispatch residuals are retained
@@ -13583,7 +13607,7 @@ the current bounded admission, ACK and TAP-backpressure behavior throughout.
 
 ## Backlog profiling and rejected deadline-cache trial (audit A4)
 
-[Backlog profile data](benches/worker-backlog-profile.json) compares the
+[Backlog profile data](../../benches/worker-backlog-profile.json) compares the
 unchanged runtime, the rejected split-pool trial and transmit-deadline caching.
 It samples thread CPU every 256 turns with a measured clock baseline, and
 counts queue work on every turn. Results below aggregate four workers per
@@ -13738,7 +13762,7 @@ Process/per-core CPU, generator CPU, TAP drops and inner UDP errors are
 retained in the overload JSON. These counters identify loss locations but
 do not establish the cause of each rate-dependent decline.
 
-A separate [handoff counter profile](benches/worker-handoff-profile.json)
+A separate [handoff counter profile](../../benches/worker-handoff-profile.json)
 counts every TAP frame over complete one-second bins. It adds no per-frame
 clock calls. Instrumented goodput remains separate from normal results.
 
@@ -13763,12 +13787,12 @@ performance assumptions.
 
 ## Direct TAP cost probes (audit B0)
 
-[The probe](benches/tap_cost.rs) measures the four requested TAP operations
+[The probe](../../benches/tap_cost.rs) measures the four requested TAP operations
 with prebuilt 1514-byte Ethernet/IPv4/UDP frames (1472-byte UDP payload).
 It creates a private network namespace and fresh nonpersistent TAPs.
 Three sequential release runs used CPU 0 on socket 0, with the kernel,
 CPU model and build settings above; no builds or other tests ran concurrently.
-[All results](benches/tap-cost.json) include CPU timing and whole-loop wall time.
+[All results](../../benches/tap-cost.json) include CPU timing and whole-loop wall time.
 The binary SHA-256 is
 `07559fef8982913fa9d20b44b8338f81cd9043a0aab1bcedbaab48b5067047b5`.
 
@@ -13883,7 +13907,7 @@ The unchanged MTU-1500 baseline preceding this work delivered
 3.79–3.84 / 4.87–5.09 Gbit/s under unlimited load. These are independently
 started sweeps, so the difference also includes scheduling and kernel flow
 placement variation. All normal-build points, actual offered rates, per-core
-ticks and drop counters are in [the data file](benches/tap_transport-overload.json).
+ticks and drop counters are in [the data file](../../benches/tap_transport-overload.json).
 
 Under MTU-1500 unlimited load, 97.2–98.0% of delivered frames used USO,
 averaging 6.65–7.31 frames per coalesced write. For 64-byte frames, about
@@ -13920,7 +13944,7 @@ the five-run 60-second gate nor the real-path target has been tested here.
 
 ### Remaining CPU cost
 
-[A diagnostic profile](benches/worker-uso-profile.json) samples one turn in
+[A diagnostic profile](../../benches/worker-uso-profile.json) samples one turn in
 256, subtracts a clock-pair calibration and retains only complete one-second
 bins. It records 19 seconds per point. Its instrumented binary is separate
 from all normal-build throughput results.
@@ -13963,7 +13987,7 @@ Headers and frame buffers remain separate iovecs. The existing pool and
 64-frame per-event ceiling remain unchanged; every accepted completion is
 drained before forwarding or returning buffers. Unsupported rings or operations
 fall back to ordinary reads. Ring mappings count toward startup's memory
-reservation. [README](README.md#tap-read-batching) describes the failure policy.
+reservation. [README](implementation-notes.md#tap-read-batching) describes the failure policy.
 
 The first fixed-batch trial improved MTU-1500 unlimited delivery to
 4.95–5.21 / 5.97–6.18 Gbit/s, but its second reverse point declined 1.6%
@@ -14043,7 +14067,7 @@ frame or establish a CPU ceiling.
 
 ### Profile after read batching
 
-[The sampled profile](benches/worker-read-ring-profile.json) uses the same
+[The sampled profile](../../benches/worker-read-ring-profile.json) uses the same
 one-in-256-turn method and clock calibration as B1. It is a separate diagnostic
 build and is excluded from normal throughput comparisons.
 
@@ -14087,7 +14111,7 @@ Older kernels remain untested.
 
 ## Concurrent UDP generator and GRO receiver (C2/C3)
 
-The [Rust load tool](benches/udp_load.md) runs concurrent connected sockets
+The [Rust load tool](udp-load-notes.md) runs concurrent connected sockets
 on one thread per process. It supports fixed ports, per-flow integer pacing,
 UDP segmentation and GRO, with byte validation and bounded duplicate tracking.
 No new dependency is required. Its measured send/receive loop allocates and
@@ -14099,7 +14123,7 @@ physical cores on one socket host the two senders and two receivers.
 Each sender runs for 10 seconds; receivers include a two-second drain window.
 No daemon participates. These figures do not count toward the tunnel gate.
 
-[Raw per-flow results](benches/udp-load.json) retain all six points.
+[Raw per-flow results](../../benches/udp-load.json) retain all six points.
 CPU below is process CPU time divided by the corresponding sender duration;
 receiver values include drain work. No own builds or other tests ran alongside
 the measurements.
@@ -14161,7 +14185,7 @@ TAP reads. This removes the generator's EIO prerequisite without changing
 the wire format, frame quotas, receive deadlines or per-turn budgets.
 `tap_checksums` counts completions before transmit admission.
 
-[These 12 normal-build points](benches/tap-udp-load.json) use the Rust generator
+[These 12 normal-build points](../../benches/tap-udp-load.json) use the Rust generator
 with UDP_SEGMENT and a GRO-aware receiver. Each run has 16 flows per direction,
 20 seconds of sending and a two-second receiver tail. Four-worker daemons use
 eight cores plus four load-process cores; eight-worker daemons use sixteen plus
@@ -14218,7 +14242,7 @@ Full super-frame input and a stable plateau remain unfinished.
 
 ### Profile and checksum arithmetic follow-up
 
-[The five-point diagnostic repeat](benches/worker-checksum-profile.json)
+[The five-point diagnostic repeat](../../benches/worker-checksum-profile.json)
 uses the previous one-in-256-turn CPU-clock method. It does not reproduce
 the full initial 15.2% decline: its requested-8-Gbit point delivers
 6.43 / 5.76 Gbit/s, followed by 7.06 / 5.95 Gbit/s at requested 21 Gbit/s.
@@ -14343,7 +14367,7 @@ allocations/deallocations, corruption or duplicate delivery.
 
 ### Measurement correction: queued traffic and drain delivery
 
-[All experiments are retained](benches/tap-uso-input.json), including the
+[All experiments are retained](../../benches/tap-uso-input.json), including the
 initial shared-tunnel sweep. That sweep reached 36–42 Gbit/s actual offered
 load but later points contained invalid records. A diagnostic repeat
 classified all 75,550 invalid records as well-formed payloads carrying the
@@ -14455,7 +14479,7 @@ and worker queue drops. The wider unlimited point expires three left-side
 frames. These ordinary-send runs do not establish an improvement over the
 earlier checksum-only iperf3 results.
 
-[The eight-worker CPU profile](benches/worker-uso-input-profile.json) samples
+[The eight-worker CPU profile](../../benches/worker-uso-input-profile.json) samples
 one turn in 256 with thread CPU time and subtracts measured clock overhead.
 Complete one-second bins attribute roughly 24–29% of CPU to transmit flush,
 22–26% to receive processing including interleaved TAP delivery, 10–12% to
@@ -14503,7 +14527,7 @@ VLANs, truncated headers and both IP fragment formats.
 
 ### Reordering and measurement validity
 
-[All lane-selection experiments](benches/tap-local-lanes.json) are retained.
+[All lane-selection experiments](../../benches/tap-local-lanes.json) are retained.
 The first all-protocol trial exceeded the load tool's 8,192-sequence history:
 millions of late records could not be classified as new or duplicate, so
 those points are invalid. They are not evidence of data corruption or exact
@@ -14519,7 +14543,7 @@ traffic; it does not fix reordering or increase the transport's buffers.
 
 The first TCP comparison also argues against applying locality universally.
 With eight workers, 16 streams each way, 20 seconds, 500-entry TAP queues and
-64-KiB writes, [strict pinning delivers](benches/tap-local-tcp.json)
+64-KiB writes, [strict pinning delivers](../../benches/tap-local-tcp.json)
 5.565 / 5.845 Gbit/s at 646.9% / 660.6% daemon CPU, with
 49,976 / 39,391 sender retransmissions. The all-protocol local-lane trial
 delivers 7.178 / 5.691 Gbit/s at 664.8% / 682.8% CPU, with
@@ -14595,7 +14619,7 @@ A follow-up profile of `640adda` uses eight workers per daemon, 16 UDP flows
 each way, 1514-byte frames, a 1452-byte outer payload ceiling and 500-entry
 test TAP queues. These are two 20-second release runs with temporary timing
 instrumentation, not acceptance runs. The
-[stage measurements and counters](benches/worker-udp-local-profile.json)
+[stage measurements and counters](../../benches/worker-udp-local-profile.json)
 retain the complete observations.
 
 | Requested Gbit/s each way | Actual offered Gbit/s | Delivered Gbit/s | Missing after drain % | Daemon CPU % |
@@ -14638,7 +14662,7 @@ in production.
 The tested production binary, without profiling instrumentation, ran one
 60-second paced/unlimited pair with the same eight-worker placement,
 16 flows each way and 500-entry test TAP queues.
-[Full counters and receiver samples](benches/tap-local-lanes-60s.json)
+[Full counters and receiver samples](../../benches/tap-local-lanes-60s.json)
 retain both points. These frames are untagged; VLAN performance is still unmeasured.
 
 | Requested Gbit/s each way | Actual offered Gbit/s | Delivered Gbit/s | Missing after drain % | Daemon CPU % |
@@ -14682,7 +14706,7 @@ generator. The original untagged default remains available for controls.
 
 ### Controlled tagged release comparison
 
-[All eight observations](benches/tap-vlan-coalescing.json) use eight workers
+[All eight observations](../../benches/tap-vlan-coalescing.json) use eight workers
 per daemon, 16 flows each way, 20 seconds per point, 44-segment sends,
 500-entry TAP queues and the same 20-core placement as the preceding runs.
 The 1452-byte outer payload is a controlled diagnostic setting, not evidence
@@ -14920,7 +14944,7 @@ by the cookie's low word modulo eight. A low word ending in `ff` therefore
 does not provide a stable reader; `f8` and `f4` provide fixed points for the
 round trip. This predicts placement behavior, not throughput.
 
-[Controlled release observations](benches/tap-cookie-placement.json) retain
+[Controlled release observations](../../benches/tap-cookie-placement.json) retain
 the per-flow results, per-worker counters, thread CPU, socket overflow, TAP
 drops and inner UDP errors. Each point runs for 60 seconds with 16 flows each
 way, 44-segment sends, eight workers per daemon, 500-entry TAP queues and an
@@ -15012,7 +15036,7 @@ At `58e70fb`, changing only the completed-frame drain threshold from 16 to
 release kernel tests pass, including bursts, GRO expansion, blocked TAP and
 tail-plus-new-head admission.
 
-[Full observations](benches/tap-drain-threshold.json) use the preceding
+[Full observations](../../benches/tap-drain-threshold.json) use the preceding
 60-second, 16-flow, eight-worker setup and the original load tool. Each row
 starts fresh processes and namespaces. Untagged frames contain 1514 bytes;
 single-tag frames contain 1518. Both carry 1472-byte UDP payloads at inner
@@ -15069,7 +15093,7 @@ at most 16 kernel messages per turn. Payload, sequence, duplicate, GRO and
 overflow validation remain unchanged; about 1 MiB of payload storage is
 allocated before timing. The duplicate ancillary parser is removed.
 
-[Release observations](benches/udp-load-receive-batch.json) use the unchanged
+[Release observations](../../benches/udp-load-receive-batch.json) use the unchanged
 `58e70fb` daemon, threshold 16, and the single-tag settings above. These
 measure the harness, not a daemon optimization.
 
@@ -15109,7 +15133,7 @@ stops at fragments and one inner level, and falls back to the outer key for
 truncated inner headers. Encapsulated traffic retains strict pinning. No
 allocation, queue growth, deadline change or wire change is involved.
 
-[Seventeen release observations](benches/tap-srv6-inner-flow.json) compare the
+[Seventeen release observations](../../benches/tap-srv6-inner-flow.json) compare the
 FIFO-fixed baseline with this change. Both use the revised load receiver,
 eight workers, 16 flows per direction unless noted, 60 seconds, a single VLAN,
 500-entry TAP queues and a 1452-byte outer UDP ceiling. Every point starts
@@ -15193,7 +15217,7 @@ moves segmentation work off a busy reader. It still copies each child's
 payload. Input queues remain bounded to 128 entries; one reservation budget
 covers both readers and transmit owners.
 
-[Fourteen release observations](benches/tap-super-frame-handoff.json) compare
+[Fourteen release observations](../../benches/tap-super-frame-handoff.json) compare
 `7895a64` with this change, using the previous section's load tool, CPU
 placement, outer ceiling and 60-second isolation. QinQ uses 1522-byte frames
 and strict hashing; single-tag controls use 1518-byte frames and the existing
@@ -15285,7 +15309,7 @@ offloads. Each load lasted 20 seconds, followed by two seconds to drain. UDP
 rates are aggregate per direction. CPU is daemon CPU percent (100% is one core);
 TCP CPU includes the drain interval. These are single observations, not confidence
 intervals. Raw counters and observations are in
-[the bridged results](benches/tap-feedback-bridge.json).
+[the bridged results](../../benches/tap-feedback-bridge.json).
 
 | Build | Load | Delivered Gbit/s L→R / R→L | UDP missing % / TCP retransmissions L→R / R→L | CPU % L / R |
 | --- | --- | --- | --- | --- |

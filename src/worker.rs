@@ -1169,7 +1169,7 @@ impl Stripes {
 /// How long a writer holds frames behind a gap. It covers lanes that lag
 /// each other, not repairs, so it does not follow the path's RTT: on a
 /// 0.5 ms path 1 ms reordered ten times as many frames and 10 ms did no
-/// better (BENCH.md, November 16).
+/// better (bench-log.md, November 16).
 const STRIPE_HOLD: Duration = Duration::from_millis(5);
 
 impl Session {
@@ -2637,7 +2637,7 @@ impl Worker {
                     Event::Packet(buffer) => self.received.push_back(buffer),
                     // FAILED(2026-11-27): counting these handed-over frames as the turn's input for
                     //   the turn hold -> the same CPU, delay and loss on single frames and on
-                    //   trains (ROADMAP.md). Now: only a worker's own reads count, as before.
+                    //   trains (roadmap-log.md). Now: only a worker's own reads count, as before.
                     Event::Frame(buffer) => self.input_frame(buffer, now)?,
                     Event::Free(buffer) => self.release(buffer),
                     Event::Stripe(buffer) => self.accept_stripes(buffer, now),

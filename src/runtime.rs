@@ -885,7 +885,7 @@ mod tests {
         let bytes = |scale| storage_bytes(&config.clone().validate().unwrap(), 4, scale).unwrap();
         let [one, two, four] = [bytes(1), bytes(2), bytes(4)];
         assert!(one < two && two < four);
-        // The default limit pays for double with four workers, as README.md
+        // The default limit pays for double with four workers, as implementation-notes.md
         // says, and for the wide plane pools on top.
         let default = Config::default().daemon.memory_limit;
         assert!(two <= default && default < four);

@@ -229,10 +229,85 @@ fn invalid(message: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> io::
     io::Error::new(io::ErrorKind::InvalidInput, message)
 }
 
+/// Reads the configuration file followed by the fragments beside it: every
+/// `*.toml` file of the directory named like the file plus `.d`, in file-name
+/// order. The schema is tables only, so appended text is one TOML document
+/// and a fragment may add endpoints, peers and sessions. No directory means
+/// no fragments.
+// shortcut: a parse error's byte offset counts through the joined files,
+//   map it back to a file when fragments see real use.
+pub fn read(path: &std::path::Path) -> io::Result<String> {
+    let mut text = std::fs::read_to_string(path)?;
+    let mut directory = path.as_os_str().to_owned();
+    directory.push(".d");
+    let entries = match std::fs::read_dir(&directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(text),
+        Err(error) => return Err(error),
+    };
+    let mut fragments = Vec::new();
+    for entry in entries {
+        let fragment = entry?.path();
+        if fragment
+            .extension()
+            .is_some_and(|extension| extension == "toml")
+        {
+            fragments.push(fragment);
+        }
+    }
+    fragments.sort();
+    for fragment in fragments {
+        text.push('\n');
+        text.push_str(&std::fs::read_to_string(fragment)?);
+    }
+    Ok(text)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     const COOKIE: &str = "00112233-4455-4677-8899-aabbccddeeff";
+
+    #[test]
+    fn fragments_are_appended_in_name_order_and_other_files_ignored() {
+        let dir = std::env::temp_dir().join(format!("unquic-config-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir(&dir).unwrap();
+        let main = dir.join("unquic.toml");
+        std::fs::write(&main, "# main").unwrap();
+        // No fragment directory: the file alone, and an empty one is a valid configuration.
+        assert_eq!(read(&main).unwrap(), "# main");
+        assert!(
+            Loaded::parse(&read(&main).unwrap())
+                .unwrap()
+                .config
+                .sessions
+                .is_empty()
+        );
+        let fragments = dir.join("unquic.toml.d");
+        std::fs::create_dir(&fragments).unwrap();
+        std::fs::write(fragments.join("20-b.toml"), "# b").unwrap();
+        std::fs::write(fragments.join("10-a.toml"), "# a").unwrap();
+        std::fs::write(fragments.join("README"), "not TOML [").unwrap();
+        assert_eq!(read(&main).unwrap(), "# main\n# a\n# b");
+        // The documented example split over the file and a fragment is one configuration.
+        let sample = sample();
+        let (head, sessions) = sample.split_once("[[sessions]]").unwrap();
+        std::fs::write(&main, head).unwrap();
+        std::fs::write(
+            fragments.join("10-a.toml"),
+            format!("[[sessions]]{sessions}"),
+        )
+        .unwrap();
+        let loaded = Loaded::parse(&read(&main).unwrap()).unwrap();
+        assert_eq!(loaded.config.sessions.len(), 1);
+        assert_eq!(loaded.config.peers.len(), 1);
+        assert_eq!(
+            read(&dir.join("absent.toml")).unwrap_err().kind(),
+            io::ErrorKind::NotFound
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     fn example(document: &str) -> String {
         document
@@ -246,14 +321,14 @@ mod tests {
     }
 
     fn sample() -> String {
-        example(include_str!("../../../config-model.md"))
+        example(include_str!("../../../docs/config-model.md"))
     }
 
     #[test]
     fn documented_examples_parse_and_validate_without_resolution() {
         for document in [
-            include_str!("../../../config-model.md"),
-            include_str!("../../../initial-design.md"),
+            include_str!("../../../docs/config-model.md"),
+            include_str!("../../../docs/initial-design.md"),
         ] {
             let loaded = Loaded::parse(&example(document)).unwrap();
             assert_eq!(loaded.lookups.len(), 1);

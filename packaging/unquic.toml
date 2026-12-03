@@ -1,0 +1,29 @@
+# UnQuic configuration. As installed this file configures nothing: the
+# daemon starts, creates no TAP and waits. Uncomment and edit the tables
+# below, or put them in *.toml files under /etc/unquic/unquic.toml.d/, which
+# are read after this file in file-name order. Then:
+#
+#   unquic check-config /etc/unquic/unquic.toml
+#   systemctl reload unquic
+#
+# Every field is described in config-model.md.
+
+# [[endpoints]]
+# name = "default"
+# listen_address = "::"
+# listen_port = 40000
+
+# [[peers]]
+# name = "site-b"
+# endpoint = "default"
+# host = "site-b.example.net"   # or an IPv6 literal
+# peer_port = 40000
+# tx_lanes = 4
+
+# One cookie per session, the same on both hosts: `unquic gen-uuid`.
+# [[sessions]]
+# name = "unquic0"              # also the TAP's name
+# peer = "site-b"
+# cookie = "00000000-0000-4000-8000-000000000000"
+# inner_mtu = 1500
+# queue_count = 4

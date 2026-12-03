@@ -15,7 +15,7 @@ Encryption is deliberately absent. A session UUID is the sole session admission 
 
 This initial design distinguishes **confirmed requirements**, **proposed implementation choices**, and **open decisions**. It is a basis for prototyping and review; the byte-level protocol and performance acceptance profile are not yet frozen.
 
-The project is named UnQuic and is written in pure Rust, built for `*-unknown-linux-musl` targets (see README.md). The library core depends only on `libc`; the transport, congestion controller, and UUID types are implemented in-tree, calling the kernel through `libc` wherever a syscall or socket option is needed. The in-tree UUID type is named `UnquicUuid` to avoid collisions with external UUID types. The crate is a library; the daemon binary is built only with the `bin` feature. Optional Cargo features pull in further crates: `dns` for FQDN resolution, `uuid-compat` for conversions to the `uuid` crate, and `bin` for the daemon's config parsing. Random bytes come from Linux's `getrandom(2)` through `libc::syscall(SYS_getrandom, ...)`, without an additional crate or filesystem access. `bin` enables `dns`, so the daemon always accepts FQDN hosts. Functions that can be `const fn` should be.
+The project is named UnQuic and is written in pure Rust, built for `*-unknown-linux-musl` targets (see implementation-notes.md). The library core depends only on `libc`; the transport, congestion controller, and UUID types are implemented in-tree, calling the kernel through `libc` wherever a syscall or socket option is needed. The in-tree UUID type is named `UnquicUuid` to avoid collisions with external UUID types. The crate is a library; the daemon binary is built only with the `bin` feature. Optional Cargo features pull in further crates: `dns` for FQDN resolution, `uuid-compat` for conversions to the `uuid` crate, and `bin` for the daemon's config parsing. Random bytes come from Linux's `getrandom(2)` through `libc::syscall(SYS_getrandom, ...)`, without an additional crate or filesystem access. `bin` enables `dns`, so the daemon always accepts FQDN hosts. Functions that can be `const fn` should be.
 
 **Platform contract:** Linux means the kernel only. Host assumptions are limited to the interfaces, files, and permissions needed by the selected features: for example, `/dev/net/tun` for TAP creation and `/etc/resolv.conf` when using `iphost`'s system resolver. Document each additional assumption with the feature that needs it; do not infer a distribution or userspace environment from the presence of the Linux kernel. Standalone operation must not depend on XDG or other freedesktop.org conventions, GNU userspace, Android or ChromeOS facilities, systemd, or D-Bus. Future optional systemd integration and DEB/RPM packaging are allowed; configuration and startup must also work without them. Do not link against systemd or D-Bus libraries.
 
@@ -332,7 +332,7 @@ Each active receive lane has a 65536-packet sliding window and a separate 65536-
 
 Do not deduplicate using only a time-limited completion cache. Window advancement may discard unusually reordered traffic; this is bounded loss, never duplicate Ethernet delivery. Only the owning worker changes these windows. Retired-lane bits reject the whole lane before frame lookup, so its windows can be freed safely. For still-active lanes, preserve the lower bounds even through long idle periods.
 
-Initial resource limits are 8192 retained transmit frames and 8192 receive frames (incomplete plus queued complete) per session, with 64 MiB of payload storage per direction and at most 64 active lanes per direction. The daemon's default total transport-memory ceiling is 256 MiB, including metadata, histories, and queues; caller-provided ceilings may raise or lower it. Refuse reservations beyond either limit. The sender also keeps at most 65536 sent-packet entries per lane; if advancing would overwrite an unresolved entry, apply backpressure rather than forget its inflight charge. On startup validate fixed allocations against the ceiling. Unknown cookies allocate nothing; pending handshakes, lane tables and worker queues are bounded separately. These are initial implementation limits, not performance claims. (November 19 amendment: the retained transmit frames follow the memory ceiling. A session keeps 8192, 16,384 or 32,768 of them, the most that `memory_limit` pays for and that its owners' stores hold without taking slots from another session; one session costs about 46 MiB for each 8192. A lane's slots hold the frames it has in flight as well as those that wait behind them. At 5.5 Gbit/s over a 7.5 ms path the frames in flight took three quarters of an even share of 8192, and the lane refused TAP reads it could have sent a few milliseconds later; BENCH.md. The 64 MiB payload bound and the receive limits are unchanged.)
+Initial resource limits are 8192 retained transmit frames and 8192 receive frames (incomplete plus queued complete) per session, with 64 MiB of payload storage per direction and at most 64 active lanes per direction. The daemon's default total transport-memory ceiling is 256 MiB, including metadata, histories, and queues; caller-provided ceilings may raise or lower it. Refuse reservations beyond either limit. The sender also keeps at most 65536 sent-packet entries per lane; if advancing would overwrite an unresolved entry, apply backpressure rather than forget its inflight charge. On startup validate fixed allocations against the ceiling. Unknown cookies allocate nothing; pending handshakes, lane tables and worker queues are bounded separately. These are initial implementation limits, not performance claims. (November 19 amendment: the retained transmit frames follow the memory ceiling. A session keeps 8192, 16,384 or 32,768 of them, the most that `memory_limit` pays for and that its owners' stores hold without taking slots from another session; one session costs about 46 MiB for each 8192. A lane's slots hold the frames it has in flight as well as those that wait behind them. At 5.5 Gbit/s over a 7.5 ms path the frames in flight took three quarters of an even share of 8192, and the lane refused TAP reads it could have sent a few milliseconds later; bench-log.md. The 64 MiB payload bound and the receive limits are unchanged.)
 
 Bound sampling metadata in a shared fixed pool. Keep complete sampling state for
 each retained, unacknowledged charged transmission, including declared losses.
@@ -467,7 +467,7 @@ behavior. eBPF is excluded because production hosts may prohibit loading program
 **Balanced flow lanes (November 10 amendment; `daemon.balance_flows`, on by
 default since November 13 together with the control lane below: alone it met
 its decision-workload bar on November 11 but cut the loopback overload
-check; see BENCH.md).** Fixed-key flow hashing can place a few heavy flows on the same
+check; see bench-log.md).** Fixed-key flow hashing can place a few heavy flows on the same
 transmit worker. With the switch, frames that would use strict hashing go
 through a direct-mapped table of 16,384 flows that every TAP reader shares:
 a flow's first frame takes the session's next lane round-robin, and the flow
@@ -480,14 +480,14 @@ never evicted: a flow whose entry another active flow holds uses its hash
 lane.
 (November 13: the table replaced per-reader four-way tables, under which a
 flow that changed readers changed lanes and reordered up to 1.4 million
-frames per direction on the decision workload; BENCH.md.)
+frames per direction on the decision workload; bench-log.md.)
 
 **Control lane (November 13 amendment; `daemon.control_lane`, on by
 default with balanced lanes).** ACKs and other non-handshake control records take packet numbers
 from lane 0's sent history. That history spans at most 65,536 numbers, and
 under loss its floor waits behind lost data packets until they are retired,
 which a steady ACK stream postpones. Lane 0's data can then fill the history,
-and ACKs wait for numbers, which causes more loss (BENCH.md). With the
+and ACKs wait for numbers, which causes more loss (bench-log.md). With the
 switch, a peer with more than one transmit lane keeps lane 0 for ACKs and
 control: balanced lanes rotate over lanes 1 and up, and a frame whose hash
 or reader-local choice is lane 0 takes lane 1 + hash mod (lanes − 1)
@@ -549,19 +549,19 @@ LANE_RETIRE and FRAME_ABANDON retries consume ordinary transmission credit and s
 
 Implement BBRv3 directly in-tree for the first production controller, pinned to draft-ietf-ccwg-bbr-07. Use that revision's state machine, estimator updates, gains and loss responses; do not substitute a simpler loss controller or silently follow a newer draft. The reference remains experimental, so performance and coexistence still require measurement. [S11]
 
-**Random-loss tolerance (November 10 amendment; on by default since November 11, with the queue check below).** With `daemon.tolerate_random_loss`, a loss round outside bandwidth probing cuts the short-term bounds only when the ACK that ends it shows more than draft 07's 2% loss threshold over that packet's flight, the test that already stops probing. Everything else follows the draft. Under steady random loss the draft's per-round cut ratchets `bw_shortterm` down to the latest round's delivery, and traced runs at 1% loss pace at about half of `max_bw` (BENCH.md). A round that loses more than 2% still cuts at once, and lower loss stays bounded by probing's `inflight_longterm`. Coexistence with competing traffic is not yet measured, so the switch stays off by default until it is. (November 11: measured. Without a queue check the switch took 20% of a competing TCP flow's share at a quarter-BDP bottleneck, so a loss round also cuts when any of its RTT samples exceeds `min_rtt` by more than max(`min_rtt` / 8, 250 µs): congestion loss arrives with a filled queue, random loss on an unqueued path does not. With that check the TCP share is unchanged and the lossy single-flow target still rises 4–26%, so the switch is on by default; BENCH.md.) (November 16: the check judges a round by its smallest RTT sample, less the receiver's reported ACK hold, instead of by any sample. A standing queue delays every packet of a round, while the largest of a round's hundreds of samples sat 0.5–1.25 ms above `min_rtt` from host jitter alone and tripped the check in 88% of lossy rounds, which pinned pacing to the offered load and expired about 1% of frames in the sender. With the smallest sample that loss falls to 0.02–0.04% and the competing TCP share is not reduced; BENCH.md.) (November 12: `daemon.loss_threshold_permille`, 20–200 with default 20, replaces the 2% threshold in every loss-rate test while the switch is on: the probe-time inflight bound and its inflight-at-loss estimate, the short-term cut, Startup's loss exit and ProbeBW_UP. The queue check still cuts at any rate. At 5% random loss 100 lifts one flow from under 10 Mbit/s to about 0.45 Gbit/s with a competing TCP flow's share unchanged; at 1% it costs one direction 3%. BENCH.md.)
+**Random-loss tolerance (November 10 amendment; on by default since November 11, with the queue check below).** With `daemon.tolerate_random_loss`, a loss round outside bandwidth probing cuts the short-term bounds only when the ACK that ends it shows more than draft 07's 2% loss threshold over that packet's flight, the test that already stops probing. Everything else follows the draft. Under steady random loss the draft's per-round cut ratchets `bw_shortterm` down to the latest round's delivery, and traced runs at 1% loss pace at about half of `max_bw` (bench-log.md). A round that loses more than 2% still cuts at once, and lower loss stays bounded by probing's `inflight_longterm`. Coexistence with competing traffic is not yet measured, so the switch stays off by default until it is. (November 11: measured. Without a queue check the switch took 20% of a competing TCP flow's share at a quarter-BDP bottleneck, so a loss round also cuts when any of its RTT samples exceeds `min_rtt` by more than max(`min_rtt` / 8, 250 µs): congestion loss arrives with a filled queue, random loss on an unqueued path does not. With that check the TCP share is unchanged and the lossy single-flow target still rises 4–26%, so the switch is on by default; bench-log.md.) (November 16: the check judges a round by its smallest RTT sample, less the receiver's reported ACK hold, instead of by any sample. A standing queue delays every packet of a round, while the largest of a round's hundreds of samples sat 0.5–1.25 ms above `min_rtt` from host jitter alone and tripped the check in 88% of lossy rounds, which pinned pacing to the offered load and expired about 1% of frames in the sender. With the smallest sample that loss falls to 0.02–0.04% and the competing TCP share is not reduced; bench-log.md.) (November 12: `daemon.loss_threshold_permille`, 20–200 with default 20, replaces the 2% threshold in every loss-rate test while the switch is on: the probe-time inflight bound and its inflight-at-loss estimate, the short-term cut, Startup's loss exit and ProbeBW_UP. The queue check still cuts at any rate. At 5% random loss 100 lifts one flow from under 10 Mbit/s to about 0.45 Gbit/s with a competing TCP flow's share unchanged; at 1% it costs one direction 3%. bench-log.md.)
 
-**Window RTT floor (November 11 amendment).** Draft 07 sizes every window from `min_rtt`. RTT samples exclude the peer's reported ACK delay, yet a lane holds feedback for up to 1 ms (sixteen ACK-eliciting packets or 1 ms then, 48 since November 16) and loaded workers batch their own work, so on sub-millisecond paths the feedback loop is far longer than `min_rtt` and the window shrinks to the offload budget. The BDP behind every window therefore uses the larger of `min_rtt` and the receiver's 1 ms maximum ACK delay. Paths longer than 1 ms are unchanged. On the loopback check this more than doubled the window-limited direction and left the check CPU-bound (BENCH.md). (November 12: with `daemon.probe_rtt_ack_delay`, on by default, ProbeRTT's half-BDP window spans `min_rtt` plus that 1 ms ACK delay, the time a steady offer's bytes stay in flight. Half the bandwidth still drains the bottleneck queue. At 0.5 Gbit/s over 4.5 ms the plain window held some episodes at their cap and dropped frames; with the switch no episode stayed at its window, and with host stalls counted out the remaining loss halved. BENCH.md.)
+**Window RTT floor (November 11 amendment).** Draft 07 sizes every window from `min_rtt`. RTT samples exclude the peer's reported ACK delay, yet a lane holds feedback for up to 1 ms (sixteen ACK-eliciting packets or 1 ms then, 48 since November 16) and loaded workers batch their own work, so on sub-millisecond paths the feedback loop is far longer than `min_rtt` and the window shrinks to the offload budget. The BDP behind every window therefore uses the larger of `min_rtt` and the receiver's 1 ms maximum ACK delay. Paths longer than 1 ms are unchanged. On the loopback check this more than doubled the window-limited direction and left the check CPU-bound (bench-log.md). (November 12: with `daemon.probe_rtt_ack_delay`, on by default, ProbeRTT's half-BDP window spans `min_rtt` plus that 1 ms ACK delay, the time a steady offer's bytes stay in flight. Half the bandwidth still drains the bottleneck queue. At 0.5 Gbit/s over 4.5 ms the plain window held some episodes at their cap and dropped frames; with the switch no episode stayed at its window, and with host stalls counted out the remaining loss halved. bench-log.md.)
 
 Use one controller owner per sending direction and path group, shared by every session and lane in that group. A peer names its configured path group; default to one group per binding scope so adding peers or ports does not multiply the access-link budget. The default binding scope is the endpoint's exact local IPv6 address, numeric scope ID and binding device; endpoint names and UDP ports do not split it. Explicit names share across endpoints. Configure the same name when distinct local bindings share a bottleneck. Separate groups require explicit configuration for separate bottlenecks. Lane/session replacement within an unchanged group does not reset or duplicate its controller. Address/binding changes discard stale path measurements through that owner.
 
-Charge outer IP bytes, including IPv6 and UDP headers, for each successful physical transmission of data, repair, probes, abandonment, and lane retirement. Set the controller's maximum segment size from the effective outer IP ceiling and its initial window to ten such datagrams. Use BBRv3's TCP-style offload budget of three send quanta (November 10 amendment: workers each claim up to one quantum per batched send and the receiver acknowledges every 16 datagrams, the queueing the draft's TCP budget describes; one quantum left loopback senders window-limited, BENCH.md) and its delivery-rate sampling rules, with shared delivered-byte counters and per-transmission send metadata. ACK duplicate suppression must precede sampling. A repair and its late original are distinct delivered transmissions for bandwidth accounting, while their frame bytes are delivered only once. Keep application-limited and host-queue-limited observations distinguishable. Retain PMTU provenance per successful transmission. An ACK whose newly delivered transmissions are all PMTU probes must not establish BBR's three-round bandwidth plateau: probe cadence is not application supply. Mixed DATA/probe samples remain eligible. This transport-specific exclusion does not mark an application-limited bubble or exclude probe bytes from delivery, loss, RTT or congestion accounting. [S11]
+Charge outer IP bytes, including IPv6 and UDP headers, for each successful physical transmission of data, repair, probes, abandonment, and lane retirement. Set the controller's maximum segment size from the effective outer IP ceiling and its initial window to ten such datagrams. Use BBRv3's TCP-style offload budget of three send quanta (November 10 amendment: workers each claim up to one quantum per batched send and the receiver acknowledges every 16 datagrams, the queueing the draft's TCP budget describes; one quantum left loopback senders window-limited, bench-log.md) and its delivery-rate sampling rules, with shared delivered-byte counters and per-transmission send metadata. ACK duplicate suppression must precede sampling. A repair and its late original are distinct delivered transmissions for bandwidth accounting, while their frame bytes are delivered only once. Keep application-limited and host-queue-limited observations distinguishable. Retain PMTU provenance per successful transmission. An ACK whose newly delivered transmissions are all PMTU probes must not establish BBR's three-round bandwidth plateau: probe cadence is not application supply. Mixed DATA/probe samples remain eligible. This transport-specific exclusion does not mark an application-limited bubble or exclude probe bytes from delivery, loss, RTT or congestion accounting. [S11]
 
 The controller owner serializes send/ACK/loss reports from lane owners and issues byte grants covering both pacing and inflight limits. Reserve inflight credit before granting it. Grants expire for future sends after 100 microseconds, but reserved credit is not reusable until the worker reports sent and unused bytes; expiry alone must not double-spend it. Check grant validity with a fresh timestamp immediately before each nonblocking syscall. A call that starts within its grant interval can return after expiry; still account for every successful physical transmission, retaining the pre-syscall timestamp for its successful prefix in sent history and delivery sampling. A timestamp taken after the call returns can be later than that packet's ACK if the sending thread was descheduled. The socket API checks permission and captures time after message construction and again before a retry without GSO; a failed first attempt cannot lend its timestamp or permission to the retry. Failed/partially successful `sendmmsg` submissions return only unsent credit, and each successful GSO segment is a separate transmission. Bounded report queues must retain accounting events: a full queue stops further grants/sends until reports drain, rather than dropping inflight updates.
 
-The first shared-owner implementation issued per-batch grants from the controller owner, awaited every grant's report, and committed sends in timestamp order before applying feedback. The replacement below supersedes it; git history and BENCH.md keep its description and measurements.
+The first shared-owner implementation issued per-batch grants from the controller owner, awaited every grant's report, and committed sends in timestamp order before applying feedback. The replacement below supersedes it; git history and bench-log.md keep its description and measurements.
 
-**Replacement sender (November 9 amendment; implemented).** The batching cost has been measured: one quantum per owner round trip and an ordered commit that waits for the slowest worker cap delivery far below the gates, while a diagnostic build without the shared sender recovers most of the pre-integration rate (BENCH.md). The replacement keeps one congestion budget per path group, accounting for every successful transmission including partial sends, exact send-time delivery sampling, and each packet's send before its ACK. It removes per-batch grants, the shared sampling slab and ordered commits:
+**Replacement sender (November 9 amendment; implemented).** The batching cost has been measured: one quantum per owner round trip and an ordered commit that waits for the slowest worker cap delivery far below the gates, while a diagnostic build without the shared sender recovers most of the pre-integration rate (bench-log.md). The replacement keeps one congestion budget per path group, accounting for every successful transmission including partial sends, exact send-time delivery sampling, and each packet's send before its ACK. It removes per-batch grants, the shared sampling slab and ordered commits:
 
 - The controller owner remains BBR's only writer. After each bounded feedback pass it publishes, per group, the pacing rate, congestion window, send quantum, PTO probe allowance and a delivery snapshot: delivered bytes, delivered time, first-send time and the application-limited marker. Workers read the publication with a sequence check and no lock; a torn read retries.
 - Inflight is one atomic counter per group. Immediately before a nonblocking syscall a worker adds its prepared bytes, but only if the sum stays within the published window; PTO probes may exceed it as today, still charged. It also claims pacing credit from the group's atomic next-send time, at most one quantum and 64 maximum datagrams per claim. A claim made after that time keeps the lateness, up to half its own interval (November 26), so a worker that sleeps until its turn still sends at the published rate; an idle group saves up no more than half a claim. After the syscall it removes unsent bytes from inflight. Unused pacing credit is not refunded.
@@ -571,15 +571,15 @@ The first shared-owner implementation issued per-batch grants from the controlle
 
 Before any rate sweep, show equivalence with the ordered sampler: extend the 4,374-case chronological oracle and the draft-07 vectors to concurrent workers, including partial sends, reordered reports and losses.
 
-The implementation differs from the outline above in these details. Records are 64 bytes in a per-worker slab of 65,535, addressed by the handle each sent-history entry keeps; that handle also keys the worker's recovery journal. Each worker has one bounded report, returned after the controller applies it. (November 19: an ACK is one report whatever it covers. A lane settles an ACK in passes of at most 64 packets, releasing their inflight charge and frame coverage as it goes, and adds up what the controller needs: settled packets, newly delivered bytes, the newest send record and whether anything but a path-MTU probe was delivered. Only the pass that ends the ACK sends the report. Until then each pass was a report of its own, so a lane could settle 64 packets per round trip with the controller owner, and a lane whose ACKs grew past 64 packets fell behind: at about 100,000 packets a second per lane, with workers that sleep between events, two thirds of the bytes waited 2 to 10 ms for their release while round-trip samples read under 0.2 ms, and each lane stopped near 1 Gbit/s. BENCH.md.) A PTO round's allowance travels with its probe command, and workers drop commands from a round older than the published one. Each successful syscall also sends the controller owner a summary of its packets for the PTO timers, MTU and window-use evidence. A probe takes the place of an unclaimed DATA plan, which keeps its reservations. A claim refused by a full window retries after 50 µs.
+The implementation differs from the outline above in these details. Records are 64 bytes in a per-worker slab of 65,535, addressed by the handle each sent-history entry keeps; that handle also keys the worker's recovery journal. Each worker has one bounded report, returned after the controller applies it. (November 19: an ACK is one report whatever it covers. A lane settles an ACK in passes of at most 64 packets, releasing their inflight charge and frame coverage as it goes, and adds up what the controller needs: settled packets, newly delivered bytes, the newest send record and whether anything but a path-MTU probe was delivered. Only the pass that ends the ACK sends the report. Until then each pass was a report of its own, so a lane could settle 64 packets per round trip with the controller owner, and a lane whose ACKs grew past 64 packets fell behind: at about 100,000 packets a second per lane, with workers that sleep between events, two thirds of the bytes waited 2 to 10 ms for their release while round-trip samples read under 0.2 ms, and each lane stopped near 1 Gbit/s. bench-log.md.) A PTO round's allowance travels with its probe command, and workers drop commands from a round older than the published one. Each successful syscall also sends the controller owner a summary of its packets for the PTO timers, MTU and window-use evidence. A probe takes the place of an unclaimed DATA plan, which keeps its reservations. A claim refused by a full window retries after 50 µs.
 
-Application-limited bubbles follow draft 07's prerequisites without a shared queue length (November 10 amendment). Each worker counts its unsent fresh bytes per path group and holds one bit in the group's atomic mask while it has any. New data that finds the mask empty, inflight below the published window, none of the worker's own frames waiting for repair, and no admission refused since it last held unsent data marks the bubble at the published delivered count plus inflight. Sends stamp their records application-limited until the published delivered count passes that marker; ProbeRTT's bubble still comes from the controller's sampler, and a send joins either. A later mark replaces an earlier one, as in the draft. A worker cannot see other workers' pending repairs. A probe or other control datagram claimed while the mask is empty marks the bubble the same way (November 26): an idle session's liveness probes are one small datagram a second, and unmarked they ended Startup within three seconds of the handshake, so the first load climbed from a few Mbit/s. Without this, ACKs of sparse traffic before a load counted as full rounds and could end Startup before any load arrived (BENCH.md).
+Application-limited bubbles follow draft 07's prerequisites without a shared queue length (November 10 amendment). Each worker counts its unsent fresh bytes per path group and holds one bit in the group's atomic mask while it has any. New data that finds the mask empty, inflight below the published window, none of the worker's own frames waiting for repair, and no admission refused since it last held unsent data marks the bubble at the published delivered count plus inflight. Sends stamp their records application-limited until the published delivered count passes that marker; ProbeRTT's bubble still comes from the controller's sampler, and a send joins either. A later mark replaces an earlier one, as in the draft. A worker cannot see other workers' pending repairs. A probe or other control datagram claimed while the mask is empty marks the bubble the same way (November 26): an idle session's liveness probes are one small datagram a second, and unmarked they ended Startup within three seconds of the handshake, so the first load climbed from a few Mbit/s. Without this, ACKs of sparse traffic before a load counted as full rounds and could end Startup before any load arrived (bench-log.md).
 
 When a claim submits its entire prefix, retain the prepared but never-attempted suffix with its original packet numbers, payload spans and reservations. Keep payload source slots stable until that suffix is consumed or discarded. After the send completes and no job owns the plan, compact consumed metadata and append waiting frames within the existing frame, datagram, byte and turn budgets. Preserve every retained packet's bytes and length; append new datagrams rather than extending its final packet. Defer refill across allocator gaps so each request retains consecutive packet identities. A partial or failed socket attempt discards the remaining plan and retries unsent frame ranges with fresh numbers. Expiry, PMTU shrink and connection retirement cancel every reservation belonging to a discarded plan. Control packets that overtake a retained plan require fresh identities before DATA submission; canceled numbers are never reused.
 
 Initially pace in userspace using monotonic deadlines and `timerfd`, without requiring an `fq` qdisc or host networking changes. Workers send only with current grants. Cap the combined outstanding burst allowance at the smaller of BBR's send quantum and 64 maximum-size datagrams, spread across workers; GSO aggregates obey that limit too. Under the replacement sender this cap applies to each pacing claim instead; claims from several workers overlap only as far as the shared pacing clock allows. Timestamp at successful nonblocking socket submission and bound queued socket work. This is a testable baseline; kernel pacing remains a measured optimization. [S11]
 
-ACK-only and PROBE_REPLY traffic can proceed without data-window credit to avoid feedback deadlock, but share a separate 4 MiB/s ceiling per path group with a 16-datagram burst. Coalesce pending ACKs and discard stale feedback when bounded queues fill; do not invent delivery progress. Handshake messages use the per-session one-per-second retry/reply limits and this same control ceiling. This is a ceiling, not a fixed send rate. All these bytes remain visible in counters. Under the replacement sender, each receive owner was to send its ACKs on its own transmit lane rather than through worker 0, spreading ACK reception across the peer's workers, under a control ceiling of 4 MiB/s plus 1/32 of the outer bytes it received for the sessions it acknowledges over the same interval. Sending from receive owners was measured on November 10 and rejected (BENCH.md), so worker 0 still sends every ACK. The ceiling follows the received traffic since November 19: each ACK reaches worker 0 with the outer bytes its lane received since the lane's previous ACK, a thirty-second of them is control the path group may send beyond the 4 MiB/s, and an idle group keeps at most sixteen maximum-size datagrams of that allowance. At 20 Gbit/s each way ACKs alone take about 4 MiB/s. Handshake limits are unchanged. Worker/controller scheduling must give bounded service to feedback, fresh frames, and repairs; sender queue expiry drops whole unsent frames where possible.
+ACK-only and PROBE_REPLY traffic can proceed without data-window credit to avoid feedback deadlock, but share a separate 4 MiB/s ceiling per path group with a 16-datagram burst. Coalesce pending ACKs and discard stale feedback when bounded queues fill; do not invent delivery progress. Handshake messages use the per-session one-per-second retry/reply limits and this same control ceiling. This is a ceiling, not a fixed send rate. All these bytes remain visible in counters. Under the replacement sender, each receive owner was to send its ACKs on its own transmit lane rather than through worker 0, spreading ACK reception across the peer's workers, under a control ceiling of 4 MiB/s plus 1/32 of the outer bytes it received for the sessions it acknowledges over the same interval. Sending from receive owners was measured on November 10 and rejected (bench-log.md), so worker 0 still sends every ACK. The ceiling follows the received traffic since November 19: each ACK reaches worker 0 with the outer bytes its lane received since the lane's previous ACK, a thirty-second of them is control the path group may send beyond the 4 MiB/s, and an idle group keeps at most sixteen maximum-size datagrams of that allowance. At 20 Gbit/s each way ACKs alone take about 4 MiB/s. Handshake limits are unchanged. Worker/controller scheduling must give bounded service to feedback, fresh frames, and repairs; sender queue expiry drops whole unsent frames where possible.
 
 BBRv3 receives receiver-pressure losses as well as network losses; no static 5 Gbit/s pacing rate is inferred from deployment measurements. Keep outer ECN disabled and outer DSCP zero in v1, preserving inner fields. ECN needs an explicit wire feedback extension before enabling it. Controller-disabled modes are confined to isolated experiments and cannot pass production acceptance. The real-NGN throughput and latency profile, including random and burst loss and competing traffic, remains a release gate.
 
@@ -613,7 +613,7 @@ There is no encryption or per-packet cryptographic authentication pass. The impl
 
 Avoid assuming every frame is host-generated TCP. Forwarded Ethernet frames, inner IPv6 extension headers, non-IP payloads, and unavailable offloads must remain supported.
 
-**Local TAP read batching.** A worker may submit up to 64 nonblocking `READV` operations through a private io_uring, borrowing existing pool buffers. Keep virtio metadata separate from Ethernet bytes. Runtime TAPs enable Internet-checksum offload and complete partial checksums in place after validating offsets and frame bounds, matching [skb_checksum_help](https://github.com/torvalds/linux/blob/v6.8/net/core/dev.c#L3088-L3107). UDP L4 super-frame reads use both USO flags; TCP reads use TSO4/TSO6 with classic ECN support. Older kernels without USO retain TCP and checksum offloads. Select the lane on the reader and hand the whole input to its transmit owner once. Retain raw input in the existing pool and expand at most 64 frames or 64 KiB per worker turn, yielding between complete frames. Preserve source order within each transmit lane and rotate the first session each turn. Keep the original deadline and connection tag. Borrow the original payload and rewrite only each segment's header where possible; use bounded compact slabs for ordinary frames and headers beyond the reserved header capacity. Keep sources alive through expansion and the last frame reference, including partial sends and later repairs. Charge retained source bytes once, charge slab high-water bytes until recycle, and reserve source/frame metadata against the existing byte, frame and startup-memory limits. Per-lane pending FIFOs preserve admission order across bounded turns; round-robin lane service must not scan every frame behind a blocked batch. For TCP, preserve options, advance sequence numbers, retain FIN/PSH only on the last segment and CWR only on the first, matching [Linux TCP segmentation](https://github.com/torvalds/linux/blob/v7.0/net/ipv4/tcp_offload.c). Adjust UDP/TCP checksum seeds for the new transport length as in [Linux UDP segmentation](https://github.com/torvalds/linux/blob/v6.8/net/ipv4/udp_offload.c#L297-L333); preserve IPv4 options, VLANs and supported IPv6 extensions. Consume every accepted completion before forwarding or releasing those buffers; preserve read order and the RX reserve. Use ordinary reads when ring setup or the operation is unavailable. No SQPOLL or persistent reads cross worker turns. An unrecoverable outstanding-request failure must not return borrowed memory. [Linux 6.8's NOWAIT path](https://github.com/torvalds/linux/blob/v6.8/io_uring/rw.c#L684-L697) disables retry, and [io_uring_enter](https://man7.org/linux/man-pages/man2/io_uring_enter.2.html) reports submissions separately from completions. TAP writes do not use the ring: batching single-frame writes through it was measured on November 27 and rejected (BENCH.md).
+**Local TAP read batching.** A worker may submit up to 64 nonblocking `READV` operations through a private io_uring, borrowing existing pool buffers. Keep virtio metadata separate from Ethernet bytes. Runtime TAPs enable Internet-checksum offload and complete partial checksums in place after validating offsets and frame bounds, matching [skb_checksum_help](https://github.com/torvalds/linux/blob/v6.8/net/core/dev.c#L3088-L3107). UDP L4 super-frame reads use both USO flags; TCP reads use TSO4/TSO6 with classic ECN support. Older kernels without USO retain TCP and checksum offloads. Select the lane on the reader and hand the whole input to its transmit owner once. Retain raw input in the existing pool and expand at most 64 frames or 64 KiB per worker turn, yielding between complete frames. Preserve source order within each transmit lane and rotate the first session each turn. Keep the original deadline and connection tag. Borrow the original payload and rewrite only each segment's header where possible; use bounded compact slabs for ordinary frames and headers beyond the reserved header capacity. Keep sources alive through expansion and the last frame reference, including partial sends and later repairs. Charge retained source bytes once, charge slab high-water bytes until recycle, and reserve source/frame metadata against the existing byte, frame and startup-memory limits. Per-lane pending FIFOs preserve admission order across bounded turns; round-robin lane service must not scan every frame behind a blocked batch. For TCP, preserve options, advance sequence numbers, retain FIN/PSH only on the last segment and CWR only on the first, matching [Linux TCP segmentation](https://github.com/torvalds/linux/blob/v7.0/net/ipv4/tcp_offload.c). Adjust UDP/TCP checksum seeds for the new transport length as in [Linux UDP segmentation](https://github.com/torvalds/linux/blob/v6.8/net/ipv4/udp_offload.c#L297-L333); preserve IPv4 options, VLANs and supported IPv6 extensions. Consume every accepted completion before forwarding or releasing those buffers; preserve read order and the RX reserve. Use ordinary reads when ring setup or the operation is unavailable. No SQPOLL or persistent reads cross worker turns. An unrecoverable outstanding-request failure must not return borrowed memory. [Linux 6.8's NOWAIT path](https://github.com/torvalds/linux/blob/v6.8/io_uring/rw.c#L684-L697) disables retry, and [io_uring_enter](https://man7.org/linux/man-pages/man2/io_uring_enter.2.html) reports submissions separately from completions. TAP writes do not use the ring: batching single-frame writes through it was measured on November 27 and rejected (bench-log.md).
 
 Transmit quotas divide the session limit among the union of TAP readers and
 transmit owners: `max(queue_count, min(worker_count, tx_lanes))` workers.
@@ -626,7 +626,7 @@ reservation budget. When other workers also transmit for the session, a
 reader stops reading its TAP an eighth of its pool before admission would
 refuse foreign sources (November 12 amendment): otherwise owners that also
 read TAP queues fill their pools with their own reads and refuse other
-readers' handoffs, and few flows deliver less as the offer rises (BENCH.md).
+readers' handoffs, and few flows deliver less as the offer rises (bench-log.md).
 
 **Local TAP coalescing.** Within a bounded receive flush, combine compatible complete UDP frames into a USO write or consecutive TCP data frames into a TSO write by borrowing their payloads. Preserve up to two 802.1Q/802.1ad tags, including VID and PCP/DEI, and require identical tag stacks within a group. Validate original checksums and exact header/length relationships. IPv4 requires DF and consecutive IDs. UDP permits no IP options or extensions. TCP permits IPv4 options and IPv6 hop-by-hop, destination and type-4 routing headers within a 128-byte header bound; active SRH checksum validation uses Segment List[0]. TCP requires matching ACK numbers, windows, options and flags, with consecutive sequence numbers. ECE is preserved; PSH closes the group. Other control/reserved flags, empty payloads and noncanonical zero checksums retain ordinary writes. Preserve per-flow order, including barriers at incompatible frames in that flow. Keep every selected slot on transient write failure and release only selected slots on success or permanent failure. Do not wait for more frames. Disable only the rejected offload on a queue after EINVAL/EOPNOTSUPP and retain ordinary writes. This changes neither packet admission nor the 100 ms receive deadline.
 
@@ -803,7 +803,7 @@ inner_mtu = 2400
 # mac = "02:00:00:00:00:01" # optional; omit to derive from hostname and TAP name
 ```
 
-The core configuration and transport use raw IPv6 addresses. The optional `dns` layer depends on exactly `iphost v0.4.4` and uses its `IpHost`/`FQDN` types and resolver; do not duplicate hostname parsing. It supplies resolved IPv6 candidates to the core from a helper thread. The daemon enables this layer for its TOML host fields. A core peer may initially have no address, so TAP creation and readiness never wait for DNS. Hostname values and resolver locks/allocations stay outside packet-processing workers. Each peer references a named endpoint containing its local listen address, fixed port and optional binding device. The daemon creates a receive socket set per endpoint; different endpoints may use different ports or VRFs. Peer `host` and `peer_port` specify the remote destination. See [config-model.md](config-model.md) for the configuration shape. Define scope identifiers for link-local literals if those addresses are supported. Cookie changes are explicit administrative operations; do not silently replace a configured cookie during reconnect.
+The core configuration and transport use raw IPv6 addresses. The optional `dns` layer depends on exactly `iphost v0.4.4` and uses its `IpHost`/`FQDN` types and resolver; do not duplicate hostname parsing. It supplies resolved IPv6 candidates to the core from a helper thread. The daemon enables this layer for its TOML host fields. A core peer may initially have no address, so TAP creation and readiness never wait for DNS. Hostname values and resolver locks/allocations stay outside packet-processing workers. Each peer references a named endpoint containing its local listen address, fixed port and optional binding device. The daemon creates a receive socket set per endpoint; different endpoints may use different ports or VRFs. Peer `host` and `peer_port` specify the remote destination. See [config-model.md](../config-model.md) for the configuration shape. Define scope identifiers for link-local literals if those addresses are supported. Cookie changes are explicit administrative operations; do not silently replace a configured cookie during reconnect.
 
 Resolver selection must be configurable. `iphost`'s `ipv6`, `ra`, and `dhcpv6` modes bypass system resolvers and must work without `/etc/resolv.conf`. Using FQDNs or enabling the `dns` feature does not imply use of the system resolver. Do not silently fall back to the system resolver when a mode that bypasses it was selected. IPv6-literal endpoints require no resolver.
 
@@ -876,7 +876,7 @@ side (UDP send or receive), and everything the daemon does.
 
 **Where it goes today.** Measured per frame event at `f1788ab`, on an
 offer-limited loopback run whose emulated outer path segments in software
-(BENCH.md):
+(bench-log.md):
 
 | Operation | Kernel now | Userspace now | Target, both | How |
 | --- | --- | --- | --- | --- |
@@ -906,7 +906,7 @@ rate in frames a second, not bytes, sets that limit.
 **Where it goes on November 16.** The same point profiled at `6fcf89d`,
 with the profile's phases mapped onto the rows above and kernel and
 userspace added together. The ranges span the two daemons of one round
-(BENCH.md):
+(bench-log.md):
 
 | Operation | `f1788ab` | `6fcf89d` | Target |
 | --- | --- | --- | --- |
@@ -933,7 +933,7 @@ the total to 4,360–4,670 here. Near saturation with four workers the
 total is 5,160–5,360, so load does not thin these costs out by itself.
 Wakes are the largest row the daemon controls. Two attempts to remove
 them one message at a time missed their bars, one costing 4.8% and the
-other gaining about 1% (BENCH.md). Later the same day they went
+other gaining about 1% (bench-log.md). Later the same day they went
 together: a third of all wakes returned a box to its pool and a fifth
 told the controller owner of a send it already timed, and a worker now
 gets neither unless it sleeps waiting for exactly that. With the pass an
@@ -942,7 +942,7 @@ slots gone, CPU per delivered bit on this point fell by about 9% over
 the afternoon. The table above predates that. (November 19: a profile of
 `34aced8` on the same point reads 4,180–4,270 cycles per frame event, about
 2,200 of them in the four system-call rows and 335 in wakes, polls and
-timers; BENCH.md has the phases.)
+timers; bench-log.md has the phases.)
 The wakes left are work for their target.
 
 **Balance across four workers (November 16).** Past saturation the box is
@@ -952,7 +952,7 @@ worker receives what, and nothing aligns that with the worker the kernel
 hands a session's TAP frames to. In three rotations of four that worker
 reads the TAP, transmits a lane and receives a data lane as well. Giving
 the reader the peer's control lane instead
-delivered 8–13% more at overload (BENCH.md). The reader is known only
+delivered 8–13% more at overload (bench-log.md). The reader is known only
 once traffic flows, so the alignment has to happen at run time: a receive
 lane's owner must be able to change while the lane is in use. Moving
 flows between transmit lanes cannot do it, because the sender does not
@@ -964,7 +964,7 @@ lane's receive owner is `(cookie_low32 + lane − 1 + r) mod n`. The
 steering program adds the same `r`, so the kernel keeps delivering each
 lane to its owner. There is no wire change and the peer is not involved.
 With four workers at overload it delivered 3–7% more at 8 Gbit/s offered
-each way and 16% more at 10 (BENCH.md).
+each way and 16% more at 10 (bench-log.md).
 
 - **When.** Worker 0 looks once a second. If one worker made at least
   nine tenths of a session's TAP reads since the last look, and at least
@@ -1013,7 +1013,7 @@ backs up, and frames then wait in the TAP ring with no deadline running;
 a reader without one reads on until the lane owners hold its buffer
 credit, and frames past their lifetime expire. On the routed 4.5 ms path
 with 1% loss a round's worst point lost 0.03–0.05% of its frames where it
-had lost 0.01%, and the largest delay fell by about 10 ms (BENCH.md).
+had lost 0.01%, and the largest delay fell by about 10 ms (bench-log.md).
 
 **Memory bandwidth.** Each payload byte is copied five times by the CPU
 across the two boxes: the sender's TAP read and UDP send, then the
@@ -1066,7 +1066,7 @@ The kernel columns can only be confirmed on the box itself, with real NICs.
 1 ms, where it took sixteen, and ACKs due together for one session's
 lanes share a datagram. On the full-size point the control lane carries
 less than half the bytes it did and CPU per delivered bit falls 1.6–1.8%
-(BENCH.md). A split profile of that build puts control sends at 100–110
+(bench-log.md). A split profile of that build puts control sends at 100–110
 cycles per frame event against about 200 before, which is this line's
 target. The count became 48 later that day: at 64 two ACKs in three
 overflowed the 64 packets a sender reports in one pass and cost it a
@@ -1152,7 +1152,7 @@ record still apply.
 The first step was measured the same day and showed no effect: with the
 planes out of line, CPU per delivered bit was level with HEAD's copy on
 the full-size point and within A/A noise on the small-frame point
-(BENCH.md). Free frame slots are reused last in, first out, so the few
+(bench-log.md). Free frame slots are reused last in, first out, so the few
 hundred frames in flight per worker keep their state cached wherever it
 lives. The sender's per-frame cost is the length of the code path through
 about ten stages, not cache misses, and this plan is on hold; fewer
@@ -1178,10 +1178,10 @@ full-size point and the lossy path as no-regression checks. If it lands,
 the same rule applies on the send side: a fresh frame sent whole skips
 its separate retained transition. It landed the same day: −2.8% CPU per
 delivered bit on the small-frame point, level on the full-size point
-(BENCH.md).
+(bench-log.md).
 
 **Receive without the reassembly copy (item 2; November 14 amendment;
-tried and rejected the same day, BENCH.md).** Four builds of the scheme
+tried and rejected the same day, bench-log.md).** Four builds of the scheme
 below cost 15–20% more CPU per delivered bit, because TAP writes stopped
 coalescing; the cause was not found, so receive keeps its copy.
 Today every DATA piece is copied from the receive buffer into its frame's
@@ -1226,7 +1226,7 @@ where frames wait longer and more of them are settled by copying.
 yet implemented).** One flow keeps one lane, so one transmit worker sends
 it, and on the 1500-byte path that worker stops one flow near 1 Gbit/s
 whatever the loss rate: a third of it is the kernel sending through the
-emulated path and a quarter userspace bookkeeping (BENCH.md, November 13).
+emulated path and a quarter userspace bookkeeping (bench-log.md, November 13).
 The 5 Gbit/s single-flow gate needs the flow's frames sent by several
 workers. Striping without reordering was measured on November 11: sixteen-
 frame runs over every lane lifted one flow 24–36% and doubled the frames
@@ -1245,7 +1245,7 @@ of its frames.
 - **Negotiation.** Optional feature bit 2, `STRIPED_FLOWS`, under
   `daemon.stripe_flows`, off by default: measured across the real path on
   November 27 it missed its bar on order (a fifth to a half of a striped
-  flow's frames out of sequence; BENCH.md), so it stays an option. A peer
+  flow's frames out of sequence; bench-log.md), so it stays an option. A peer
   without it receives no striped frames.
 - **Wire.** DATA flag bit 2 marks a piece of a striped frame. Like an
   offload frame's descriptor, its first 8 bytes are a stripe tag: a 16-bit
@@ -1294,7 +1294,7 @@ of its frames.
   repairs the limit covers lanes that lag each other, and that lag does
   not shrink with the path: on a 0.5 ms path a 1 ms limit delivered a
   quarter to a third less and reordered ten times as many frames, and
-  10 ms did no better than 5, BENCH.md.) A lane counts among the stripe's lanes until
+  10 ms did no better than 5, bench-log.md.) A lane counts among the stripe's lanes until
   it has been silent for a second, as long as a stripe may idle, so a
   flow that pauses between bursts keeps its lanes; the hold limit covers
   a lane that has stopped. An abandoned
@@ -1336,7 +1336,7 @@ answer where a path allows it.
 **First measurement (November 15).** Every piece landed behind
 `daemon.stripe_flows` and the bar was missed: about 8% more delivery at
 0.5% loss, ten times the reordering, and runs where one direction
-collapsed (BENCH.md). Two parts of this section do not fit the stage 3
+collapsed (bench-log.md). Two parts of this section do not fit the stage 3
 path. First, a repair takes at least one round trip, 7.5 ms there, so a
 hold limit capped at 5 ms skips every lost frame and delivers it out of
 sequence; the cap was chosen for latency, but it makes order through
@@ -1431,7 +1431,7 @@ direction; a test host's network card holds the other near 2 Gbit/s.
 The gate of 5 Gbit/s over the lossy access path was set for a box of two to
 four cores on a real line. Such a box is still unmeasured, and stage 5,
 measured optimisation, was closed on November 27 with what bounds the
-daemon's CPU from there. ROADMAP.md and BENCH.md record both. Offload
+daemon's CPU from there. roadmap-log.md and bench-log.md record both. Offload
 frames (section 6) are implemented behind `daemon.offload_frames`, on by
 default since November 20. The record
 below is chronological. Implemented foundations are
@@ -1445,7 +1445,7 @@ tests/vectors/wire-v1. The handshake's state transitions are fixed as
 transcripts in tests/vectors/handshake-v1. TAP creation accepts an
 optional MAC and leaves administrative state unchanged. Tests cover the public
 types, loopback socket invariants and live TAP behavior in an isolated network
-namespace; see README.md for commands and coverage limits. The pure handshake
+namespace; see implementation-notes.md for commands and coverage limits. The pure handshake
 state machine implements automatic role election, bounded retries, negotiated
 parameters, replacement and liveness transitions using supplied monotonic times.
 The runtime now applies commit and carrier events through the worker barrier.
@@ -1502,12 +1502,12 @@ Its container test covers two workers/four transmit lanes per endpoint,
 bidirectional 60/1514/1518/9022-byte frames, kernel VLAN tag materialization,
 carrier loss and reconnection after restart. Forwarding checks observe no
 allocations or deallocations. Readiness, buffer ownership, memory reservations
-and remaining runtime gaps are documented in README.md. Candidate-address
+and remaining runtime gaps are documented in implementation-notes.md. Candidate-address
 updates preserve active paths through fresh handshakes and worker barriers.
 Tests cover failed candidates, migration back, unchanged destinations, multiple
 peers/sessions and independent endpoint readiness. Workers publish per-session,
 per-peer and per-lane counters in batches; lane snapshots include the local
-connection generation. README.md defines byte accounting, lifetime, aggregation
+connection generation. implementation-notes.md defines byte accounting, lifetime, aggregation
 and currently unsupported gauges. Socket APIs now support caller-supplied payload
 limits, scatter/gather UDP GSO with fallback, and validated UDP GRO splitting.
 Worker sends and receives now use these offloads with ordinary-I/O fallback.
@@ -1522,7 +1522,7 @@ Each worker's frame-view allocation follows its participating session quotas,
 with the existing 8192-view ceiling shared across sessions.
 Generated sequences, small-frame bursts and partial batches have regression tests.
 A ten-second bidirectional TAP storm checks observed packing, integrity, duplicate
-suppression and zero allocations/deallocations, while reporting drops. BENCH.md
+suppression and zero allocations/deallocations, while reporting drops. bench-log.md
 records the release throughput/CPU baseline; overload loss is severe and the
 throughput gate has not passed. Receive-side ACK scheduling/range construction
 is implemented over the existing bitmap. Pure sender history now validates whole
@@ -1553,7 +1553,7 @@ Stalled PTO rounds rotate installed sessions before lanes, preventing an
 unanswered lane from monopolizing the group's probes. Selection is constant
 time and preserves the aggregate two-probe allowance and existing backoff.
 Payload retention, selective repair and the BBRv3 controller of section 9 are
-connected. BENCH.md's table of current gaps says which performance gates are
+connected. bench-log.md's table of current gaps says which performance gates are
 met.
 Per-lane MTU discovery now starts DATA at 1232 bytes
 and probes up to the configured ceiling, defaulting to 8952 bytes. Limits and
@@ -1589,8 +1589,8 @@ Maintain a clear distinction between a throughput experiment and an interoperabl
 | Decision | Initial direction |
 | - | - |
 | Numeric competitive margin | Frozen November 27: at least 1.5 times the goodput a static kernel L2TPv3 pseudowire with IPv6 fragmentation delivers between the same endpoints over the same path, in each direction; where both reach the path's ceiling, no more endpoint CPU at equal goodput (section 14.2) |
-| Local throughput | Required: ≥20 Gbit/s each direction simultaneously at inner MTU 1500; report CPU. Profile frozen November 27: sixteen workers per daemon, thirty-two flows with two VLAN tags sent as 44-segment trains, 21 Gbit/s offered each way, five runs of 60 s, all five at or above 20; the hardware is the row BENCH.md gives for that run |
-| Real-access throughput | Required target: ≥5 Gbit/s over routed IPv6 10G-EPON, RTT 4.5–7.5 ms and nonzero loss. Profile frozen November 27: four workers per daemon, sixteen flows sent as 44-segment trains, 6 Gbit/s offered, each direction alone and both at once. On the controlled link: 1% independent loss at 4.5 and at 7.5 ms, ten runs of 60 s. On a real path: its own loss, with plain UDP over the same path measured beside it as the ceiling. Hardware rows are BENCH.md's |
+| Local throughput | Required: ≥20 Gbit/s each direction simultaneously at inner MTU 1500; report CPU. Profile frozen November 27: sixteen workers per daemon, thirty-two flows with two VLAN tags sent as 44-segment trains, 21 Gbit/s offered each way, five runs of 60 s, all five at or above 20; the hardware is the row bench-log.md gives for that run |
+| Real-access throughput | Required target: ≥5 Gbit/s over routed IPv6 10G-EPON, RTT 4.5–7.5 ms and nonzero loss. Profile frozen November 27: four workers per daemon, sixteen flows sent as 44-segment trains, 6 Gbit/s offered, each direction alone and both at once. On the controlled link: 1% independent loss at 4.5 and at 7.5 ms, ten runs of 60 s. On a real path: its own loss, with plain UDP over the same path measured beside it as the ceiling. Hardware rows are bench-log.md's |
 | Outer path MTU | Discover per lane from 1280 to 9000 bytes; NTT NGN target ceiling is 1500, while other paths may differ |
 | Maximum inner MTU and tag depth | Fixed: MTU 9000 with two VLAN tags, 9022-byte frame ceiling (section 3) |
 | Controller implementation | Decided: in-tree BBRv3 draft 07, one owner/budget per direction and path group (section 9) |
@@ -1608,7 +1608,7 @@ Maintain a clear distinction between a throughput experiment and an interoperabl
 | Inner offload representation | Experimental, negotiated extension |
 | ECN and DSCP policy | Decided: outer Not-ECT and DSCP zero; preserve inner fields; ECN feedback deferred |
 | FEC | Optional experiment after selective repair is measured |
-| Minimum kernel and service packaging | Kernel target 5.0. The kernel suite ran on Linux 5.0.0 on November 27 (emulated, `tests/qemu-kernel.sh`); README.md lists each newer interface and what the daemon does without it. Optional service integration and packages do not raise core runtime requirements |
+| Minimum kernel and service packaging | Kernel target 5.0. The kernel suite ran on Linux 5.0.0 on November 27 (emulated, `tests/qemu-kernel.sh`); implementation-notes.md lists each newer interface and what the daemon does without it. Optional service integration and packages do not raise core runtime requirements |
 
 These decisions do not weaken the confirmed constraints: encryption remains absent, the fixed port remains receive-only, all outgoing protocol traffic uses dynamic per-destination ports, native outer fragmentation remains prohibited, and the library core depends on nothing beyond `libc`.
 

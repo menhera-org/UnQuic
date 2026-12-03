@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+if [ "$1" = purge ]; then
+    deb-systemd-helper purge unquic.service
+    deb-systemd-helper unmask unquic.service
+fi
+if [ "$1" = remove ]; then
+    deb-systemd-helper mask unquic.service
+fi
+case $1 in
+remove|purge)
+    if [ -d /run/systemd/system ]; then
+        systemctl --system daemon-reload
+    fi
+    ;;
+esac

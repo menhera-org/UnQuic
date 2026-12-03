@@ -1,1 +1,7 @@
 /target
+/*.tar.gz
+/*.deb
+/*.rpm
+/.claude
+/.agents
+/.codex

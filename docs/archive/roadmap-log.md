@@ -1,17 +1,21 @@
-# UnQuic implementation roadmap
+# UnQuic roadmap log
 
-This file tells a coding agent what to build next, in what order, and how to
-prove each step works. [initial-design.md](initial-design.md) is the
+This is the roadmap as it stood on December 3, with every dated checkpoint,
+decision and stage plan. [ROADMAP.md](../ROADMAP.md) has the current status and
+the open work.
+
+This file told a coding agent what to build next, in what order, and how to
+prove each step works. [initial-design.md](../initial-design.md) is the
 specification; this file never overrides it. Where this file names a section,
 read that section before writing code. Keep the "Current status" paragraph in
 section 15 of the design and the "Implementation status" section of
-[README.md](README.md) true after every step.
+[implementation-notes.md](implementation-notes.md) true after every step.
 
 ## December 1 checkpoint
 
 Five decisions listed as open under the November 12 checkpoint are
 closed, on measurements across the real path with the final build
-([BENCH.md](BENCH.md#five-open-decisions-on-the-real-path-december-1-closed)).
+([bench-log.md](bench-log.md#five-open-decisions-on-the-real-path-december-1-closed)).
 None of them would raise throughput there.
 
 - Forward error correction (decision 1) is not built. The path loses
@@ -20,7 +24,7 @@ None of them would raise throughput there.
   a shared line. The 5% loss row stays unmet.
 - The daemon sets no short TAP transmit queue (decision 2). With the busy
   hold, 64 entries drop 20–54% of single frames at 1 and 2 Gbit/s each way
-  and halve TCP in one direction. README.md no longer recommends 64.
+  and halve TCP in one direction. implementation-notes.md no longer recommends 64.
 - `daemon.tx_hold_us` stays 0 (decision 4). At 200 it changes neither
   delivery nor CPU now that workers hold their turns.
 - Frames keep waiting in the sender behind a reader that only reads
@@ -45,8 +49,8 @@ and more saved more CPU and, with 1% loss on the path, lost more frames at
 that. Its first form held a worker whose
 socket read had come back full and lost 6–22% of the frames in 5 of 16
 points at 1.5–2 Gbit/s; the landed form does not hold then
-([BENCH.md](BENCH.md#larger-worker-turns-for-single-frames-november-27-landed),
-[the sweep](BENCH.md#what-is-left-of-a-daemons-cpu-november-27)).
+([bench-log.md](bench-log.md#larger-worker-turns-for-single-frames-november-27-landed),
+[the sweep](bench-log.md#what-is-left-of-a-daemons-cpu-november-27)).
 
 The daemon's remaining features, all with tests:
 
@@ -92,7 +96,7 @@ The daemon's remaining features, all with tests:
   one datagram a call from then on. It now tries the same datagrams
   plainly first and keeps GSO when they are too big as well. The tests
   learned which interfaces that kernel lacks (io_uring, `TUNGETDEVNETNS`,
-  UDP segmentation on a TAP) and check the fallbacks there; README.md
+  UDP segmentation on a TAP) and check the fallbacks there; implementation-notes.md
   lists them.
 - Handshake state-machine vectors (`tests/vectors/handshake-v1`): six
   transcripts fix every effect and state of the exchange, simultaneous
@@ -124,7 +128,7 @@ The daemon's remaining features, all with tests:
   at 2 Gbit/s. Across the real path, where the daemons often kept two
   lanes, it saves 8–10% at 0.5 Gbit/s of single frames and up to 18% on
   trains at 1 Gbit/s
-  ([BENCH.md](BENCH.md#folding-a-light-session-onto-one-data-lane-november-27-landed)).
+  ([bench-log.md](bench-log.md#folding-a-light-session-onto-one-data-lane-november-27-landed)).
   A load that doubles while a session is on one lane is the cost: the
   slower real host dropped 0.1–0.3 s of single frames at its TAP queue in
   three such steps of five. Steps from two lanes, and steps of trains,
@@ -136,7 +140,7 @@ The daemon's remaining features, all with tests:
   1 Gbit/s each way of single frames for 0.7–0.9 ms more one-way delay and
   the same loss; with 1% loss on the path it saves as much and at 1 Gbit/s
   may lose two tenths of a percent more of the frames
-  ([BENCH.md](BENCH.md#a-longer-hold-while-a-worker-is-busy-november-27-landed)).
+  ([bench-log.md](bench-log.md#a-longer-hold-while-a-worker-is-busy-november-27-landed)).
   Across the real path it takes 21–22% off at 0.5 Gbit/s each way, 17–18%
   at 1, and about 10% off the CPU per delivered Gbit/s of four TCP streams
   each way.
@@ -150,7 +154,7 @@ The daemon's remaining features, all with tests:
   `dhcpv6` and `ipv6`, fed by either source, the daemon finds the DNS
   server and asks it for its peer's address. On the real hosts only
   `system` can work: their advertisements carry no resolver option and
-  the host's own DHCPv6 client takes the replies (README.md). A lookup
+  the host's own DHCPv6 client takes the replies (implementation-notes.md). A lookup
   that finds no address is now logged once.
 
 What is left is mostly the kernel's, and under this design that is the
@@ -161,7 +165,7 @@ already carry as many frames each as the kernel allows: GSO on the
 sockets, segmentation offload on the TAP in both directions, ring reads,
 and turns held until there is a batch. The final build was sampled again
 on November 30, four times at each load
-([rows](benches/stack-samples-nov27.txt)): the kernel has 66–69% of a
+([rows](../../benches/stack-samples-nov27.txt)): the kernel has 66–69% of a
 daemon's CPU time on single frames with two workers, 57–63% with four
 workers at 1 Gbit/s each way, and 65–74% on trains. With four workers
 the daemon's own share has risen to 37–43%, because the busy hold removed
@@ -174,7 +178,7 @@ behind a container that routes, and most of that cost is the path's: a
 plain UDP sender on the same hosts and route, with no daemon, spends 50%
 of a core on the left host and 29% on the right to send 2 Gbit/s in
 44-segment batches, where the daemon's sends take 76% and 43%
-([rows](benches/stack-samples-nov27.txt)). Two thirds of the daemon's
+([rows](../../benches/stack-samples-nov27.txt)). Two thirds of the daemon's
 send time there is what any sender pays on that path. Why the path
 charges the sender so much was not traced inside the kernel. The sends already go out as GSO batches, and the
 daemon's own code is 14–36% there with no item above 6%. That work is spread thin: the
@@ -192,7 +196,7 @@ checksum loop, were rewritten and measured on November 27 and moved
 nothing. The list below is what else was tried; the changes that
 survived the real path are in, and nothing measured since moves a daemon
 by more than the rounds differ
-([BENCH.md](BENCH.md#where-a-daemons-cpu-time-goes-sampled-november-27)).
+([bench-log.md](bench-log.md#where-a-daemons-cpu-time-goes-sampled-november-27)).
 Sampled without `perf` (`examples/stack_sample.rs`), a daemon spends 70–77%
 of its CPU time inside system calls, under trains as under single frames:
 TAP writes 28–41%, UDP sends 14–22%, TAP reads 9–17%, socket reads 2–7%,
@@ -200,7 +204,7 @@ sleeps and polls 4–7%. Its own code is the other 23–30%, spread thin: the
 worker loop 4%, copies 2%, and nothing else above 2%. The phase counts of
 that morning had put the kernel at four fifths and more, by counting the
 daemon's work around each call as the call's. These things were measured
-to find more ([BENCH.md](BENCH.md#what-is-left-of-a-daemons-cpu-november-27)):
+to find more ([bench-log.md](bench-log.md#what-is-left-of-a-daemons-cpu-november-27)):
 
 - The TAP writer hashed every frame it looked at for more of one flow,
   2.6% of the CPU time on single frames. It now compares the flow keys.
@@ -221,13 +225,13 @@ to find more ([BENCH.md](BENCH.md#what-is-left-of-a-daemons-cpu-november-27)):
   same CPU on single frames (45–49% of a core against 46–50% at
   0.5 Gbit/s each way, 75–76% against 74–77% at 1) and a little more on
   trains (67–69% against 64–68% at 2 Gbit/s)
-  ([rows](benches/turn-hold-light-load-four-workers-nov27.txt)). Not kept.
+  ([rows](../../benches/turn-hold-light-load-four-workers-nov27.txt)). Not kept.
 - The turn hold counts a worker's own reads as input and not the frames
   other workers hand it. Counting those too changes nothing: 42–43% of a
   core against 42% at 0.25 Gbit/s each way of single frames, 89–91%
   against 85–90% at 1, and 73–74% against 72–77% on trains at 2 Gbit/s,
   with the same delay and loss
-  ([rows](benches/turn-hold-light-load-four-workers-nov27.txt)). Not kept.
+  ([rows](../../benches/turn-hold-light-load-four-workers-nov27.txt)). Not kept.
 - Workers and lanes beyond what the load needs cost the most: four queues
   and four lanes use two thirds more CPU than two and two on 0.5 Gbit/s
   each way of single frames. The defaults are one and one, and
@@ -281,7 +285,7 @@ Outside this repository:
    every half hour: 21 events at fixed seconds in the 1,600 s of the half
    hour that were watched, and a pass made to test the schedule met all
    seven events it predicted
-   ([BENCH.md](BENCH.md#larger-worker-turns-for-single-frames-november-27-landed)).
+   ([bench-log.md](bench-log.md#larger-worker-turns-for-single-frames-november-27-landed)).
    An earlier reading of this entry blamed the receiving machine, from a
    test that could not tell the two ends apart. The gateway's own logs
    are the next place to look, and that is its owner's to do. Through the
@@ -297,7 +301,7 @@ Outside this repository:
    have met the same thing.
 2. Four slow cores are measured only by a stand-in, and the real thing
    needs such a box. With every daemon thread held to 0.4 of a fast core
-   ([BENCH.md](BENCH.md#four-slow-cores-a-stand-in-november-27)), four
+   ([bench-log.md](bench-log.md#four-slow-cores-a-stand-in-november-27)), four
    workers carry 2.9 Gbit/s each way of trains without loss and 1 Gbit/s
    each way of single frames, and reach their limit at 1.5 Gbit/s of
    single frames with under 1% lost. That is on the relay bed's virtual
@@ -317,7 +321,7 @@ Decided on measurement, November 27:
 
 - `stripe_flows` stays off by default. Both real hosts now have the
   buffers and the CPUs for four workers, so it was measured there
-  ([BENCH.md](BENCH.md#one-flow-striped-across-the-real-path-november-27)).
+  ([bench-log.md](bench-log.md#one-flow-striped-across-the-real-path-november-27)).
   One flow of UDP trains that a lane cannot carry delivers 2.2–2.8 Gbit/s
   striped against 1.2–2.7, with a fifth to a half of its frames out of
   sequence and half again to twice the CPU. One flow of single frames and
@@ -344,7 +348,7 @@ for decisions. Each is one line to change:
 The two real-path hosts changed since the checkpoint below: the capped
 host's receive sockets now reach 16 MiB, and both hosts attach to their
 machines' network cards by macvlan
-([BENCH.md](BENCH.md#the-real-path-after-the-hosts-changes-november-26)).
+([bench-log.md](bench-log.md#the-real-path-after-the-hosts-changes-november-26)).
 
 - Left to right, four workers deliver 5.49 Gbit/s at 6 offered across
   the real path, with the sender's busiest worker at 89% and its
@@ -357,11 +361,11 @@ machines' network cards by macvlan
   machine's card hashes UDP by addresses alone, so every lane lands on
   one receive queue. The same 4 Gbit/s split over two destination
   addresses arrives whole. This is a setting of that machine
-  (`rx-flow-hash` with ports); README.md's operational checks now name
+  (`rx-flow-hash` with ports); implementation-notes.md's operational checks now name
   it.
 
 Three sender changes landed from this work
-([BENCH.md](BENCH.md#three-sender-changes-from-the-delay-and-real-path-work-november-25-and-26-landed)):
+([bench-log.md](bench-log.md#three-sender-changes-from-the-delay-and-real-path-work-november-25-and-26-landed)):
 
 - A loss pass that follows an ACK stops below the largest acknowledged
   packet. It used to visit everything in flight and kept a sender's
@@ -377,11 +381,11 @@ Three sender changes landed from this work
 Later on November 26 that card was set to hash UDP by ports, and the
 direction rose from 1.9 to 2.5–2.9 Gbit/s; the path itself gives about
 4.3 of plain UDP that way, with 4% lost at 4
-([BENCH.md](BENCH.md#the-real-path-with-udp-hashed-by-ports-and-where-its-cpu-goes-november-26)).
+([bench-log.md](bench-log.md#the-real-path-with-udp-hashed-by-ports-and-where-its-cpu-goes-november-26)).
 
 A static kernel L2TPv3 pseudowire with IPv6 fragmentation was measured
 on the same path as the plain alternative
-([BENCH.md](BENCH.md#a-kernel-l2tpv3-pseudowire-with-ipv6-fragmentation-on-the-same-path-november-26)).
+([bench-log.md](bench-log.md#a-kernel-l2tpv3-pseudowire-with-ipv6-fragmentation-on-the-same-path-november-26)).
 It delivers everything at 0.5 Gbit/s each way, is sender-bound at
 1.5–1.6 one way, and collapses the other way: 37–78% at 1 offered and
 nothing at 2, once lost fragments fill the reassembly store. The daemon
@@ -390,7 +394,7 @@ uses 1.7–1.9 times the pseudowire's visible CPU; fed the trains its TAP
 accepts, half to two thirds of it.
 
 TCP through the tunnel on that path
-([BENCH.md](BENCH.md#tcp-through-the-tunnel-across-the-real-path-november-26)):
+([bench-log.md](bench-log.md#tcp-through-the-tunnel-across-the-real-path-november-26)):
 one iperf3 stream each way gets 2.3–2.4 Gbit/s, four 2.8–3.0 and sixteen
 2.5–3.1, both directions at once. Toward the direction that loses
 datagrams that is more than TCP gets without a tunnel (0.40 with one
@@ -414,12 +418,12 @@ Open, ahead of the list below:
    container that routes to it. On the test bed those shapes cost the
    daemon nothing extra to send, and 35–50% more CPU to receive unless
    `rx-udp-gro-forwarding` is on for the card
-   ([BENCH.md](BENCH.md#daemons-behind-sub-interfaces-and-a-routing-container-november-26)).
+   ([bench-log.md](bench-log.md#daemons-behind-sub-interfaces-and-a-routing-container-november-26)).
    What that card costs per datagram sent has to be measured on the box.
    With the switch on for both real-path hosts' cards, receiving costs
    22.5% and 28–29% of a core per Gbit/s where it cost 30% and 31%, and
    four workers carry 5.99 Gbit/s one way at 7 offered
-   ([BENCH.md](BENCH.md#the-real-path-with-coalesced-udp-forwarded-by-the-cards-november-26)).
+   ([bench-log.md](bench-log.md#the-real-path-with-coalesced-udp-forwarded-by-the-cards-november-26)).
    The received trains were 13.8 and 3.8 datagrams long where 44 are
    sent. With the cards' `gro_flush_timeout` and `napi_defer_hard_irqs`
    set they are 32–34, and receiving costs 15–19% of a core per Gbit/s,
@@ -444,12 +448,12 @@ Open, ahead of the list below:
 Real-path tests now run beside development. `benches/pair_side.sh` runs
 one daemon of a pair on each of two real hosts, and
 `benches/pair_merge.sh` lays their results out for `sweep_report`
-([benches/udp_load.md](benches/udp_load.md)). Host names, addresses and
+([benches/udp_load.md](udp-load-notes.md)). Host names, addresses and
 anything else that locates a test host stay out of this repository.
 
 The first runs cross a real path of the target network between two
 shared container hosts
-([BENCH.md](BENCH.md#across-a-real-access-path-november-25)). The path
+([bench-log.md](bench-log.md#across-a-real-access-path-november-25)). The path
 has an MTU of 1500, a round trip of 7.0–8.2 ms and loses 0.01–0.02% of
 its datagrams.
 
@@ -464,7 +468,7 @@ its datagrams.
 
 One change landed on the way: offload-frame planes follow the frame
 slots under an allowance that loss halves
-([BENCH.md](BENCH.md#what-a-paths-delay-costs-the-sender-and-offload-planes-for-it-november-20-to-25-landed)).
+([bench-log.md](bench-log.md#what-a-paths-delay-costs-the-sender-and-offload-planes-for-it-november-20-to-25-landed)).
 It came out of measuring delay and loss apart on the relay bed: a 7.5 ms
 round trip alone costs a sender 28–45% more CPU than no delay.
 
@@ -492,12 +496,12 @@ the targets without stopping for decisions, so both were taken on their
 measurements; either switch set to false restores the old behaviour.
 
 What the two change, each against the old defaults on one binary
-([BENCH.md](BENCH.md#offload-frames-and-lane-rotation-on-by-default-november-20-landed)):
+([bench-log.md](bench-log.md#offload-frames-and-lane-rotation-on-by-default-november-20-landed)):
 
 - Four workers, the size of the target boxes, carry 10 Gbit/s each way on
   loopback where they carried 6.5–7, and use 18% less CPU below
   saturation. One worker used to saturate with a quarter of the cores idle
-  ([BENCH.md](BENCH.md#four-workers-with-lane-rotation-and-offload-frames-november-20)).
+  ([bench-log.md](bench-log.md#four-workers-with-lane-rotation-and-offload-frames-november-20)).
 - CPU per delivered bit falls 12.6% on the full-size efficiency point and
   13.4% on the lossy one, in six rounds of six each, with no more loss.
 - Small frames: sixteen flows of 64-byte frames at 40 Mbit/s each arrive
@@ -512,7 +516,7 @@ What the two change, each against the old defaults on one binary
 
 Later that day the lossy path got a test bed that does not run on the
 daemons' cores
-([BENCH.md](BENCH.md#the-lossy-path-through-a-relay-november-20-landed)).
+([bench-log.md](bench-log.md#the-lossy-path-through-a-relay-november-20-landed)).
 The netem bed charged the path to the sending worker's system call, and
 it dropped datagrams in runs at a veth ring that no counter showed: with
 four workers 0.6% on top of the configured 1%. A relay in user space
@@ -525,7 +529,7 @@ delay and the loss on four CPUs of its own.
   bed showed about 3.
 - Two workers deliver 2.5–2.7 Gbit/s each way there, up from 1.8–2.1,
   since worker 0 takes the peer's data lane in a two-worker session
-  ([BENCH.md](BENCH.md#two-workers-the-peers-data-lane-goes-to-worker-0-november-20-landed)).
+  ([bench-log.md](bench-log.md#two-workers-the-peers-data-lane-goes-to-worker-0-november-20-landed)).
   On loopback they now carry 5 Gbit/s each way with a fifth of a core
   to spare.
 
@@ -551,7 +555,7 @@ workers per daemon the loopback check delivers 20.1–20.7 Gbit/s of inner
 UDP payload each way at 21 Gbit/s offered in five of five 60-second runs
 with `offload_frames`, and 19.9–20.5 without it in four runs of five, where
 `d30cf96` delivered 12.8–17.8 / 10.3–13.4 Gbit/s
-([BENCH.md](BENCH.md#one-report-per-ack-november-19-landed)). Nothing
+([bench-log.md](bench-log.md#one-report-per-ack-november-19-landed)). Nothing
 changed on the wire. Three changes landed:
 
 - **One report per ACK.** A lane applied an ACK in passes of 64 packets,
@@ -583,7 +587,7 @@ now takes two or four times as many where `memory_limit` pays for them.
 It is item 2 of the list below.
 
 How the cause was found is in
-[BENCH.md](BENCH.md#sixteen-workers-at-the-gate-point-november-19): the
+[bench-log.md](bench-log.md#sixteen-workers-at-the-gate-point-november-19): the
 receive sockets, the control ceiling, BBR's window and wake-up latency
 each looked like the limit and none was. A histogram of the time from a
 packet's send to the release of its inflight charge showed two thirds of
@@ -609,15 +613,15 @@ Still open, in the order they now matter:
    10, it loses 7–22% of its frames on the lossy path at 5.5–6 Gbit/s
    where the daemon loses 0.3–9%, and it costs about half the CPU per
    bit below its ceiling
-   ([BENCH.md](BENCH.md#against-a-kernel-vxlan-tunnel-on-the-same-test-bed-november-19)).
+   ([bench-log.md](bench-log.md#against-a-kernel-vxlan-tunnel-on-the-same-test-bed-november-19)).
    L2TPv3, WireGuard and SoftEther, and the margin that counts as large,
    are still to do.
 2. The 5 Gbit/s gate over a lossy 4.5–7.5 ms path. In a first look
    sixteen workers deliver 5.0–5.3 Gbit/s each way at 5.5 offered with 1%
    loss, with no worker above 57% of a core
-   ([BENCH.md](BENCH.md#the-lossy-path-at-55-gbits-offered-november-19-first-look)).
+   ([bench-log.md](bench-log.md#the-lossy-path-at-55-gbits-offered-november-19-first-look)).
    A trace then named what the sender loses there
-   ([BENCH.md](BENCH.md#what-the-lossy-path-loses-at-55-gbits-november-19-traced)):
+   ([bench-log.md](bench-log.md#what-the-lossy-path-loses-at-55-gbits-november-19-traced)):
    bursts of loss on one lane when a receiving worker stalls for a few
    milliseconds and this container's 416 KiB socket overflows, which BBR
    reads as congestion; a frame quota that the frames in flight had mostly
@@ -625,7 +629,7 @@ Still open, in the order they now matter:
    ProbeRTT. The quota is fixed: a session's retained transmit frames now
    follow `memory_limit`, 8192 times one, two or four, and at 7.5 ms that
    takes a third off the missing frames
-   ([BENCH.md](BENCH.md#frame-slots-that-follow-the-memory-limit-november-19-landed)).
+   ([bench-log.md](bench-log.md#frame-slots-that-follow-the-memory-limit-november-19-landed)).
    The bursts yield to `loss_threshold_permille = 100`, which stays off by
    default (decision 11). With both, sixteen workers lose 0.2–2.9% of
    their frames at 6 Gbit/s offered and deliver 5.7–5.9 Gbit/s each way,
@@ -633,7 +637,7 @@ Still open, in the order they now matter:
    at 6 offered. In 60 s runs at 6 offered, five per arm on each delay,
    all twenty default runs deliver more than 5 Gbit/s each way, and with
    the threshold and offload frames every run delivers 5.75 or more
-   ([BENCH.md](BENCH.md#sixty-second-runs-on-the-lossy-path-november-20)).
+   ([bench-log.md](bench-log.md#sixty-second-runs-on-the-lossy-path-november-20)).
    What the gate still lacks is the box: four workers deliver
    about 2.5 Gbit/s per direction on the decision workload at 5G offered,
    CPU-bound at 96–98% of every core, and one flow stays near 1.0–1.4
@@ -643,28 +647,28 @@ Still open, in the order they now matter:
    cores: a send costs 9,400 cycles per datagram there and 1,400 on
    loopback. Routed runs with four workers are therefore a floor, and the
    four-core gate needs the box
-   ([BENCH.md](BENCH.md#four-workers-on-the-lossy-path-and-what-the-routed-test-bed-costs-november-19)).
+   ([bench-log.md](bench-log.md#four-workers-on-the-lossy-path-and-what-the-routed-test-bed-costs-november-19)).
 3. The per-frame budget for a four-core box (design section 13.1). A
    profile of November 19 reads about 4,200 cycles per frame event
    against 2,200–3,150, down from 5,200–5,500 three days earlier; about
    2,200 of them are sends, receives and TAP reads and writes, which the
    test bed inflates and only the box can settle
-   ([BENCH.md](BENCH.md#the-per-frame-cost-on-november-19)).
+   ([bench-log.md](bench-log.md#the-per-frame-cost-on-november-19)).
    Balance matters as much as cycles there: with `rotate_lanes` and
    `offload_frames` four workers carry 10 Gbit/s each way on loopback,
    against 6.5–7 by default, and use 18% less CPU below saturation.
    Both are off by default and both now carry a recommendation to turn
    them on (decisions 8 and 9)
-   ([BENCH.md](BENCH.md#four-workers-with-lane-rotation-and-offload-frames-november-20)).
+   ([bench-log.md](bench-log.md#four-workers-with-lane-rotation-and-offload-frames-november-20)).
 4. The small-frame rows and the overload plateau were remeasured on
    November 19. On the decision workload every 5 Gbit/s total is above
    its 2 Gbit/s total, and the rows deliver 16–84% more than on
    November 12
-   ([BENCH.md](BENCH.md#the-decision-workload-on-the-current-build-november-19)).
+   ([bench-log.md](bench-log.md#the-decision-workload-on-the-current-build-november-19)).
    Small frames cost 1.6–1.9 cores per million frames/s where they cost
    1.85–2.24, and sixteen workers deliver 7.5–8.5 / 5.6–6.4 M 64-byte
    frames/s unlimited
-   ([BENCH.md](BENCH.md#small-frame-rows-on-the-current-build-november-19)).
+   ([bench-log.md](bench-log.md#small-frame-rows-on-the-current-build-november-19)).
    Still open there: eight workers lose 13–25% of 64-byte frames at an
    offer their total CPU could carry, with some workers at 96–97% of a
    core and the daemon at 60–65% of its eight. Untagged UDP stays on its
@@ -744,7 +748,7 @@ and ACKs due together for a session's lanes share a datagram. The
 control lane carries less than half the bytes and CPU per delivered bit
 on the full-size point falls 1.6–1.8% over twelve rounds, with no more
 loss on the lossy path
-([BENCH.md](BENCH.md#fewer-larger-acks-november-16-landed)).
+([bench-log.md](bench-log.md#fewer-larger-acks-november-16-landed)).
 
 Profiles of that build set the next target. A frame event costs about
 the same near saturation as at light load (5,200–5,500 busy cycles, of
@@ -758,7 +762,7 @@ each Sent notice (18–19% of wakes) while it already times the lane was
 built and measured: about 1% over twelve rounds, lower than both HEAD
 and its copy in only six, so it was rejected at first. Wakes avoided
 one message at a time mostly move to the next message
-([BENCH.md](BENCH.md#where-the-wakes-come-from-november-16)); the
+([bench-log.md](bench-log.md#where-the-wakes-come-from-november-16)); the
 afternoon's work, below, removed them together.
 
 A split of the TAP write phase then found 118 cycles per frame event in
@@ -766,7 +770,7 @@ per-turn visits to all 64 receive slots. Walking only the occupied ones
 in the TAP flush, the reassembly totals and the deadline scan took 2.3–
 2.4% off CPU per delivered bit; the same idea had missed its bar on
 November 12 under the older paired method
-([BENCH.md](BENCH.md#occupied-receive-slots-in-the-tap-flush-and-the-deadline-scan-november-16-landed)).
+([bench-log.md](bench-log.md#occupied-receive-slots-in-the-tap-flush-and-the-deadline-scan-november-16-landed)).
 
 Silent box returns then came back in a form that works. The work
 behind a lane worker's report box was the loss pass every ACK owed, and
@@ -775,14 +779,14 @@ acknowledged number. When none is outstanding the pass now counts as
 made, a sleeping worker says whether it waits for a box, and a returned
 report or ACK box wakes it only then: 3.0–3.1% off CPU per delivered
 bit, with the lossy point unchanged
-([BENCH.md](BENCH.md#box-returns-that-wake-only-a-waiting-owner-november-16-landed)).
+([bench-log.md](bench-log.md#box-returns-that-wake-only-a-waiting-owner-november-16-landed)).
 Feedback boxes followed, with the lane's ACK deadline armed while its
 box is away, and with them the Sent notices rejected in the morning.
 Each alone measured about 1% and missed the bar's round clause; as one
 candidate they were lower than both HEAD and its copy in 6 of 6 rounds,
 by 3.7–4.1%, because a worker spared one needless wake was still woken
 by the other
-([BENCH.md](BENCH.md#feedback-returns-and-sent-notices-that-wake-nobody-november-16-landed-together)).
+([bench-log.md](bench-log.md#feedback-returns-and-sent-notices-that-wake-nobody-november-16-landed-together)).
 The wakes left are work for their target: frames to send, ACKs to
 apply, reports for the controller and ACKs for worker 0 to send.
 
@@ -792,12 +796,12 @@ ACK count of 64 made two ACKs in three overflow it by a few packets,
 which cost a second report, a second return and their wakes. With the
 count at 48 an ACK fits one pass: 5.7–5.8% off CPU per delivered bit in
 6 of 6 rounds, the control lane's volume unchanged
-([BENCH.md](BENCH.md#an-ack-that-fits-one-report-november-16-landed)).
+([bench-log.md](bench-log.md#an-ack-that-fits-one-report-november-16-landed)).
 The same profile found that half of all worker turns end in a
 non-blocking poll and that four in five of those polls find nothing,
 1.7 million per daemon in a run. Skipping the first poll after a
 blocking wait measured nothing and was rejected
-([BENCH.md](BENCH.md#skipping-the-poll-after-a-blocking-wait-november-16-rejected));
+([bench-log.md](bench-log.md#skipping-the-poll-after-a-blocking-wait-november-16-rejected));
 the empty second turn itself, asked for by phases that count a message
 handed to another worker as progress, was the target that remained.
 It went together with two other changes of about 1% each (a Sent
@@ -805,14 +809,14 @@ notice that waits whenever any lane of its session is timed, and a
 header-byte check that spares coalesced TAP writes a hash and a parse
 per frame): 2.0–2.4% in 6 of 6 rounds as one candidate, where none of
 them alone could clear the bar on this host
-([BENCH.md](BENCH.md#three-changes-of-about-one-percent-november-16-landed-together)).
+([bench-log.md](bench-log.md#three-changes-of-about-one-percent-november-16-landed-together)).
 Receive admission was then the largest block left in the daemon's own
 code, and three fixed costs per datagram came off it: a rescan of every
 held frame each time the 65,536-frame window moved, which after two
 seconds is every datagram; a fourth walk of the records to dispatch
 control records that data datagrams do not carry; and a counter refresh
 repeated in the same turn. Together 1.3–1.5% in 6 of 6 rounds
-([BENCH.md](BENCH.md#three-trims-of-receive-admission-november-16-landed)).
+([bench-log.md](bench-log.md#three-trims-of-receive-admission-november-16-landed)).
 
 One open oddity turned up beside them: about one run in eighty, on the
 morning's builds as on the evening's, stalls one direction for 200 ms
@@ -825,7 +829,7 @@ and 6% near it, and leave delivery under overload where it was (13.5–
 QinQ traffic one worker reads the whole TAP and still carries a full
 transmit and receive lane, and it saturates while the other three are
 33–55% idle
-([BENCH.md](BENCH.md#four-workers-up-to-and-past-saturation-november-16)).
+([bench-log.md](bench-log.md#four-workers-up-to-and-past-saturation-november-16)).
 
 Three probes in the evening showed where the balance goes wrong. The
 receive owner of a lane follows from the session cookie, and with this
@@ -846,7 +850,7 @@ with its reassembly and ACK state, until that worker holds the peer's
 control lane, and the steering program follows. On, it delivered 7.0%
 more at the overload point in a first set and 3.2% more in a repeat on
 the committed code, and 16.1% more at 10 Gbit/s offered each way
-([BENCH.md](BENCH.md#which-worker-receives-which-lane-with-four-workers-november-16)).
+([bench-log.md](bench-log.md#which-worker-receives-which-lane-with-four-workers-november-16)).
 It is off by default; whether to turn it on is decision 9 below. Open
 beside it: it covers only a session alone on its endpoint with a TAP
 queue for each worker, and with the reader relieved the limit is a worker
@@ -876,7 +880,7 @@ which keep their sample handles until a retire report, and retire reports
 wait until no ACK is being applied. With balanced lanes a steady ACK stream
 keeps it that way, lane 0's data fills the history, ACKs wait, and the
 added loss pins the floor further
-([BENCH.md](BENCH.md#a-control-lane-for-acks-november-13)). Four changes to
+([bench-log.md](bench-log.md#a-control-lane-for-acks-november-13)). Four changes to
 retirement missed their bars. Keeping data off lane 0 met its bar: the
 `daemon.control_lane` switch, off by default, removes every deferred ACK
 send on the loopback check, and with balanced lanes the 21G total rises
@@ -899,11 +903,11 @@ Per-frame cost now leads the work, because targets include low-power
 four-core boxes (R86S class) carrying tens of Gbit/s. An offer-limited
 profile costs each daemon about 7,000 busy cycles per frame event, half of
 it syscalls, the userspace half spread over about ten parts
-([BENCH.md](BENCH.md#the-per-frame-cost-budget-november-13)). The first
+([bench-log.md](bench-log.md#the-per-frame-cost-budget-november-13)). The first
 structural cut landed: per-frame repair coverage keeps only its
 acknowledged plane until a frame's first loss, touching three cache lines
 per ACK instead of nine passes over nine, for 3–6% less CPU per delivered
-bit ([BENCH.md](BENCH.md#coverage-planes-that-stay-idle-without-loss-november-13-landed)).
+bit ([bench-log.md](bench-log.md#coverage-planes-that-stay-idle-without-loss-november-13-landed)).
 
 Later on November 13 the user decided two more: the remote Linux 7.0 test
 host stands in for the R86S as the kernel-cost reference until such a box
@@ -922,7 +926,7 @@ off by default: the wire flag and negotiation, the receiver, the sender and
 the measurement. With both daemons on it, each TAP super-frame travels as
 runs of up to 12 segments instead of one frame per segment, and CPU per
 delivered bit fell 14.7% on the full-size efficiency point
-([BENCH.md](BENCH.md#sending-offload-frames-november-13-landed)). On a
+([bench-log.md](bench-log.md#sending-offload-frames-november-13-landed)). On a
 lossy path it loses more frames than ordinary traffic, so the user decided
 to keep it off by default (decision 8) and to continue with receive without
 the reassembly copy.
@@ -933,7 +937,7 @@ checksums behind their own optional handshake feature, on by default
 TCP or UDP checksum as the pseudo-header sum, and the receiving TAP's
 kernel completes it, so neither daemon sums the payload. CPU per delivered
 bit fell 2.5% on the full-size point with no rise in loss on the lossy path
-([BENCH.md](BENCH.md#partial-checksums-for-ordinary-frames-november-15-landed)).
+([bench-log.md](bench-log.md#partial-checksums-for-ordinary-frames-november-15-landed)).
 
 ## November 12 checkpoint
 
@@ -946,7 +950,7 @@ comparison, both rewritten, after which the rerun passed on loopback. On the
 decision workload one point failed by 0.03 points of share. An A/A run of
 identical binaries failed the same criterion at one point by a full point, so
 side-effect bars now allow one failing direction-point
-([BENCH.md](BENCH.md#checked-indexing-in-the-encoders-and-batch-planner-november-12)).
+([bench-log.md](bench-log.md#checked-indexing-in-the-encoders-and-batch-planner-november-12)).
 
 A/A runs of identical binaries now calibrate the bars. On the loopback check a
 copy run second wins six of eight pairs with a +1.4% median, and single
@@ -971,7 +975,7 @@ A 9000-byte outer path nearly halves the per-bit cost. On the loopback check
 at an 8952-byte payload limit the 21G total rises 70–126% (24–29 Gbit/s
 over both directions; one direction reaches 18.4 Gbit/s) at 34–45% less CPU
 per bit, and eight workers do as well as sixteen
-([BENCH.md](BENCH.md#a-9000-byte-outer-path-on-the-loopback-check-november-12)).
+([bench-log.md](bench-log.md#a-9000-byte-outer-path-on-the-loopback-check-november-12)).
 No configuration gives 20 each way, and no thread saturates; reordering and
 socket overflows rise instead. The 1500-byte NGN path cannot use this.
 
@@ -991,7 +995,7 @@ to one and a half of eight workers per daemon without transmit work, while
 the busiest readers run at 96–98%. Balanced lanes do not change this:
 unfragmented UDP keeps a lane owned by the worker that read it, and
 `balance_flows` never sees those frames
-([BENCH.md](BENCH.md#small-frame-rows-at-the-current-build-november-12)).
+([bench-log.md](bench-log.md#small-frame-rows-at-the-current-build-november-12)).
 Dropping that locality spreads paced traffic (+15–19%) but loses 18–20%
 under overload, so it was rejected.
 
@@ -1003,7 +1007,7 @@ each at overloaded points, where none cleared its bar. The cheapest, an
 expiry heap with inline keys and branchless sifting, then landed on the
 project's efficiency method: −4.2% CPU per frame at an offer-limited
 small-frame point, eight of eight pairs, against an A/A median of +0.2%
-([BENCH.md](BENCH.md#the-expiry-heap-at-an-offer-limited-point-landed)).
+([bench-log.md](bench-log.md#the-expiry-heap-at-an-offer-limited-point-landed)).
 No single large target remains in the per-frame path.
 
 At light load each lane sends one frame at a time, so a 1514-byte frame's
@@ -1014,13 +1018,13 @@ workload. Its first version hid idle moments from application-limited
 marking and caused admission drops; the fixed version appeared to lose
 0.19% of one direction in one run, which later turned out to be host stalls
 and ProbeRTT (below). It stays off until decision 4
-([BENCH.md](BENCH.md#holding-idle-lanes-for-a-second-datagram-november-12)).
+([bench-log.md](bench-log.md#holding-idle-lanes-for-a-second-datagram-november-12)).
 
 `udp_load` now measures one-way delay. It found frames reaching receivers
 seconds late under overload: a worker owning a busy lane stopped reading its
 own TAP while other readers' frames filled its input queue. Gating reads only
 on the worker's own inputs cut 5G p99.9 from 0.1–0.4 s to 30–66 ms
-([BENCH.md](BENCH.md#frames-seconds-old-under-overload-november-12)). Most
+([bench-log.md](bench-log.md#frames-seconds-old-under-overload-november-12)). Most
 remaining overload delay is the kernel's TAP ring; README recommends 64
 entries.
 
@@ -1035,13 +1039,13 @@ every ProbeRTT episode off its window but first missed its loss bar because
 a host stall fell inside one episode; measured again with stalls counted
 out, it halved the remaining light-load loss, cost nothing elsewhere and is
 now on by default
-([BENCH.md](BENCH.md#probertts-window-over-min_rtt-plus-the-ack-delay-now-on-by-default)).
+([bench-log.md](bench-log.md#probertts-window-over-min_rtt-plus-the-ack-delay-now-on-by-default)).
 With both sources counted out, `tx_hold_us = 200` loses no more than the
-control ([BENCH.md](BENCH.md#the-holds-loss-without-host-stalls-and-probertt)),
+control ([bench-log.md](bench-log.md#the-holds-loss-without-host-stalls-and-probertt)),
 so the hold's only cost is latency. `udp_load` now bins frames by send time
 so `sweep_report` can leave stalls out without a trace build; a release
 repeat confirms the hold at 6% less CPU with no extra loss
-([BENCH.md](BENCH.md#leaving-out-stalls-without-a-trace-build)).
+([bench-log.md](bench-log.md#leaving-out-stalls-without-a-trace-build)).
 
 TCP through the tunnel turned out to be limited by the harness and then by
 the host. Both iperf3 directions had used the same port pair, so tun's
@@ -1051,27 +1055,27 @@ per side to under 300 at the same total of about 9.2 Gbit/s. About 1% of
 segments are still retransmitted under unlimited load. What remains are
 receive-socket overflows: with UDP GRO each one drops a coalesced batch,
 and the container's 416 KiB buffer holds only a few
-([BENCH.md](BENCH.md#tap-queue-length-and-overload-delay)). Turning GRO off
+([bench-log.md](bench-log.md#tap-queue-length-and-overload-delay)). Turning GRO off
 made it worse. A cookie that aligns each lane's receive owner with its
 transmit owner lifts TCP 17–19% but costs the decision workload 4–15%, so
 placement stays
-([BENCH.md](BENCH.md#lane-owner-alignment-for-tcp-and-qinq-november-12-exploratory)).
+([bench-log.md](bench-log.md#lane-owner-alignment-for-tcp-and-qinq-november-12-exploratory)).
 A candidate for unprivileged hosts is a second receive socket per worker,
 doubling the buffering a worker gets without `CAP_NET_ADMIN`.
 
 A fresh decision-workload baseline
-([BENCH.md](BENCH.md#decision-workload-baseline-november-12-evening)) shows
+([bench-log.md](bench-log.md#decision-workload-baseline-november-12-evening)) shows
 the plateau gate failing for few flows: four flows delivered 1.31 Gbit/s L→R
 at 2G offered but 0.92 at 5G. A trace ruled out CPU and BBR: the two lane
 owners also read TAP queues, and reading until the receive reserve left them
 no exchange buffers to accept frames other readers handed them, so they
 refused handoffs while idle
-([BENCH.md](BENCH.md#why-four-flows-lose-lr-delivery-past-2g)). TAP reads
+([bench-log.md](bench-log.md#why-four-flows-lose-lr-delivery-past-2g)). TAP reads
 now stop 16 buffers earlier when other workers transmit for the session.
 That restores the plateau: four flows at 5G deliver 1.21–1.23 / 2.02–2.05
 Gbit/s instead of 0.92–0.93 / 1.36–1.46 (+40% in total), for 7% of 2G
 L→R, with sixteen flows, the loopback check and light-load CPU unchanged
-([BENCH.md](BENCH.md#owners-refusing-each-other-a-read-margin-landed)).
+([bench-log.md](bench-log.md#owners-refusing-each-other-a-read-margin-landed)).
 Across the whole decision matrix every 5G total now matches or exceeds its
 2G total, at 6–19% less CPU per bit; lossy four-flow L→R still loses 10%
 from 2G to 5G, held by the one owner hashing gives two flows, which runs at
@@ -1091,7 +1095,7 @@ Decisions only the user can make, each blocking a remaining goal:
    workload at 5G, 64 entries instead of 500 cut p99 delay from 25–42 ms to
    11–14 ms with delivery unchanged, and on the sixteen-worker loopback check
    at 21G from 55–60 ms to 22 ms
-   ([BENCH.md](BENCH.md#why-four-flows-lose-lr-delivery-past-2g)).
+   ([bench-log.md](bench-log.md#why-four-flows-lose-lr-delivery-past-2g)).
 3. The 20 Gbit/s gate is limited locally by the container's 416 KiB receive
    buffers, which this host cannot raise and a root deployment does not
    have. Is a measurement on a host with more CPUs and larger buffers
@@ -1109,7 +1113,7 @@ Decisions only the user can make, each blocking a remaining goal:
    traffic.
 5. Decided November 13: `daemon.balance_flows` and `daemon.control_lane`
    are both on by default. The pair beats hash lanes everywhere it was
-   measured ([BENCH.md](BENCH.md#a-control-lane-for-acks-november-13)):
+   measured ([bench-log.md](bench-log.md#a-control-lane-for-acks-november-13)):
    13.4–13.9 Gbit/s on the loopback check at 21G with the shared flow table
    (13.1–16.9 with the old per-reader tables) against 12.1–12.3, and 3–32%
    more on the decision workload. One flow at 7.5 ms with 1% loss now stays
@@ -1130,7 +1134,7 @@ Decisions only the user can make, each blocking a remaining goal:
    `memory_limit` default remains undecided. It admits up to eight workers
    for a session with as many lanes (reserving 260 MB); sixteen need about
    420 MiB and use about 330 MB at overload
-   ([BENCH.md](BENCH.md#memory-reserved-against-memory-used-november-12)).
+   ([bench-log.md](bench-log.md#memory-reserved-against-memory-used-november-12)).
 7. Decided November 13: stripe one flow across transmit workers with a
    receive-side reorder stage, starting with a design amendment. The
    question was how one flow should reach 5 Gbit/s on a 1500-byte path. One flow runs
@@ -1138,7 +1142,7 @@ Decisions only the user can make, each blocking a remaining goal:
    delivers about 1 Gbit/s on this host with or without loss: a third of
    it is the kernel sending through the emulated path, and removing all
    userspace bookkeeping would reach perhaps 1.4
-   ([BENCH.md](BENCH.md#what-holds-one-flow-near-1-gbits-november-13)).
+   ([bench-log.md](bench-log.md#what-holds-one-flow-near-1-gbits-november-13)).
    The options are to stripe a flow across transmit workers and add a
    receive-side reorder stage so inner TCP still sees order (a design
    change the design names as a later experiment), to rely on a larger
@@ -1179,7 +1183,7 @@ Decisions only the user can make, each blocking a remaining goal:
    stays so: the planned min(2 × SRTT, 5 ms) was measured on a short
    path on November 16 and dropped, because the limit covers lag between
    lanes, which does not follow the path's RTT
-   ([BENCH.md](BENCH.md#the-stripe-writers-hold-on-a-short-path-november-16-exploratory)).
+   ([bench-log.md](bench-log.md#the-stripe-writers-hold-on-a-short-path-november-16-exploratory)).
    The sender inserts tags as well: a
    TAP input carrying a stripe number and next sequence turns each frame
    cut from it into a striped frame whose header starts with the tag, on
@@ -1194,7 +1198,7 @@ Decisions only the user can make, each blocking a remaining goal:
    marked a lane holding more than 1 MiB unsent instead, and never fired
    on the single-flow target: the owner ran out of retained-frame quota
    and refused a million frames without ever queuing that much
-   ([BENCH.md](BENCH.md#striping-one-flow-across-transmit-workers-november-15)).
+   ([bench-log.md](bench-log.md#striping-one-flow-across-transmit-workers-november-15)).
    It also crashed the daemon once a flow striped, because unsent bytes
    left out the tag; the tag is now charged when a frame is cut. Measured
    on the single-flow target, the bar is not met: striping lifts the flow
@@ -1203,7 +1207,7 @@ Decisions only the user can make, each blocking a remaining goal:
    saturates while the other workers idle. Moving the writer elsewhere,
    fixed or chosen at run time away from TAP readers, did not help
    either: one direction collapsed or the writer moved within a run
-   (BENCH.md). The design's own limits also rule the bar out on this
+   (bench-log.md). The design's own limits also rule the bar out on this
    path: repairs take at least one 7.5 ms round trip, longer than the
    5 ms hold cap, and the 256-frame window covers about 2.5 ms at
    1.2 Gbit/s, so every loss is delivered out of order.
@@ -1253,7 +1257,7 @@ Decisions only the user can make, each blocking a remaining goal:
    With both daemons on it, the full-size efficiency point used 14.7% less
    CPU per delivered bit in six of six rounds and lost no more frames, with
    no receive pressure
-   ([BENCH.md](BENCH.md#sending-offload-frames-november-13-landed)). It
+   ([bench-log.md](bench-log.md#sending-offload-frames-november-13-landed)). It
    changes the wire only between peers that both advertise it, and costs
    about 420 KiB per worker. On a routed 4.5 ms path with 1% loss, though,
    it lost 11.6–18.7% of frames against 4.9–12.8% with it off, because a
@@ -1273,7 +1277,7 @@ Decisions only the user can make, each blocking a remaining goal:
    the slots and jumbo frames as many as before. On the lossy point the
    refusals fell from thousands per daemon to none, and the worse
    direction lost less in every round
-   ([BENCH.md](BENCH.md#twice-the-receive-slots-in-the-same-storage-november-15-landed)).
+   ([bench-log.md](bench-log.md#twice-the-receive-slots-in-the-same-storage-november-15-landed)).
    The first twelve rounds on the clean full-size point read about 1%
    more CPU per delivered bit; later sets did not reproduce it (+0.2%,
    with an identical copy at +1.4%), so the cost is within that point's
@@ -1314,7 +1318,7 @@ Decisions only the user can make, each blocking a remaining goal:
    control socket, since a tun descriptor has no call for it, but the
    check now runs first. With that round explained, offload frames have met both
    bars for the default, which is again the user's call
-   ([BENCH.md](BENCH.md#offload-frames-after-the-ack-change-and-a-round-of-refused-tap-writes-november-16)).
+   ([bench-log.md](bench-log.md#offload-frames-after-the-ack-change-and-a-round-of-refused-tap-writes-november-16)).
 
    November 19, on the build with the larger frame budget: on the lossy
    point offload frames use 8.5% less CPU per delivered bit in six rounds
@@ -1324,10 +1328,10 @@ Decisions only the user can make, each blocking a remaining goal:
    the default made four, and they are what lets eight workers pass
    5 Gbit/s on the lossy path. The recommendation is now to turn them on
    by default; the decision is still the user's
-   ([BENCH.md](BENCH.md#the-switches-on-the-lossy-efficiency-point-november-19)).
+   ([bench-log.md](bench-log.md#the-switches-on-the-lossy-efficiency-point-november-19)).
    November 20: with four workers they add 17–21% past saturation alone
    and 42% together with `rotate_lanes`, and save 15% of the CPU below it
-   ([BENCH.md](BENCH.md#four-workers-with-lane-rotation-and-offload-frames-november-20)).
+   ([bench-log.md](bench-log.md#four-workers-with-lane-rotation-and-offload-frames-november-20)).
 
    Decided November 20: on by default. With `rotate_lanes` they cut CPU
    per delivered bit 12.6% on the clean efficiency point and 13.4% on the
@@ -1335,7 +1339,7 @@ Decisions only the user can make, each blocking a remaining goal:
    the cost. The user had asked on November 19 that the targets be
    reached without stopping for decisions, so this one was taken on
    those measurements; `offload_frames = false` undoes it
-   ([BENCH.md](BENCH.md#offload-frames-and-lane-rotation-on-by-default-november-20-landed)).
+   ([bench-log.md](bench-log.md#offload-frames-and-lane-rotation-on-by-default-november-20-landed)).
 9. Decided November 20: `daemon.rotate_lanes` is on by default (the end of
    this item has the grounds). It was open since November 16: should it be
    on by default?
@@ -1359,19 +1363,19 @@ Decisions only the user can make, each blocking a remaining goal:
    is to keep it off by default and turn it on for boxes that saturate
    with one reading worker, and to look next at whether the control lane
    can go to an idle worker while the reader still receives no data
-   ([BENCH.md](BENCH.md#which-worker-receives-which-lane-with-four-workers-november-16)).
+   ([bench-log.md](bench-log.md#which-worker-receives-which-lane-with-four-workers-november-16)).
    November 19: with sixteen workers it adds about 15% of ceiling at
    26 Gbit/s offered each way and evens the two directions (46.8–47.6
    Gbit/s in total against 37.9–42.8); at 21 Gbit/s offered it changes
    little. A variant that gives the reader the peer's empty lane instead
    of its control lane was 1% ahead on three rounds and was not kept
-   ([BENCH.md](BENCH.md#a-reader-that-transmits-nothing-november-19-landed)).
+   ([bench-log.md](bench-log.md#a-reader-that-transmits-nothing-november-19-landed)).
    The lossy-path question was remeasured on the new build the same
    evening: on the lossy point rotation reads +3.4% CPU per bit, where a
    second arm of the default reads +3.2%, and its worst-point loss
    (0.12% at the median) lies between the two default arms' 0.03% and
    0.20%. Nothing there speaks for or against it now
-   ([BENCH.md](BENCH.md#the-switches-on-the-lossy-efficiency-point-november-19)).
+   ([bench-log.md](bench-log.md#the-switches-on-the-lossy-efficiency-point-november-19)).
    November 20, four workers on loopback, six rounds: rotation alone
    delivers 14–19% more past saturation and steadies it (15.19–15.46
    Gbit/s in total at 8 offered each way against 12.95–13.99), and with
@@ -1387,7 +1391,7 @@ Decisions only the user can make, each blocking a remaining goal:
    Decided November 20: on by default, together with offload frames and
    on the same standing instruction; `rotate_lanes = false` undoes it.
    Both kernel suites ran with it on
-   ([BENCH.md](BENCH.md#four-workers-with-lane-rotation-and-offload-frames-november-20)).
+   ([bench-log.md](bench-log.md#four-workers-with-lane-rotation-and-offload-frames-november-20)).
 10. Closed December 1: the new behaviour stays (checkpoint above). Open
    from November 19: where should frames wait when the lanes are
    held back for a moment? Since a TAP reader with six or more other data
@@ -1403,7 +1407,7 @@ Decisions only the user can make, each blocking a remaining goal:
    reader carry 20 Gbit/s, and a bounded delay is what the frame lifetime
    is for. If the old behaviour is wanted, a small buffer credit for a
    reader that only reads would bring it back; it is not built
-   ([BENCH.md](BENCH.md#a-reader-that-transmits-nothing-november-19-landed)).
+   ([bench-log.md](bench-log.md#a-reader-that-transmits-nothing-november-19-landed)).
 11. Closed December 1: the default stays 20 (checkpoint above). Open
    from November 19: should `loss_threshold_permille` be higher
    than 20 where receive buffers cannot be raised? A lane's receive
@@ -1420,7 +1424,7 @@ Decisions only the user can make, each blocking a remaining goal:
    direction at 1% loss, and coexistence was measured at 100 only
    against one TCP flow. The recommendation is to leave the default at
    20 and set 100 on hosts that cannot raise their buffers
-   ([BENCH.md](BENCH.md#what-the-lossy-path-loses-at-55-gbits-november-19-traced)).
+   ([bench-log.md](bench-log.md#what-the-lossy-path-loses-at-55-gbits-november-19-traced)).
 
 ## November 11 checkpoint
 
@@ -1431,7 +1435,7 @@ about a millisecond. Hash lanes hid this by leaving workers idle, which kept
 the group application-limited and BBR in Startup with an unbounded window.
 Windows now use at least the receiver's 1 ms ACK delay as RTT. The weaker
 loopback direction rose from 2.55 to 5.49 Gbit/s and the busiest thread to
-98% ([BENCH.md](BENCH.md#sizing-windows-from-at-least-one-ack-delay-november-11)).
+98% ([bench-log.md](bench-log.md#sizing-windows-from-at-least-one-ack-delay-november-11)).
 That thread reads every QinQ flow because tun's flow dissector, by our
 reading, misparses locally routed double-tagged frames and hashes them all
 alike. That reader starves its own direction's senders and also drops the
@@ -1443,13 +1447,13 @@ A `profile` feature counts worker-loop cycles per phase because perf cannot
 run on either test host. On the remote host one flow at 7.5 ms delivers about
 1.6 Gbit/s; BBR paces it, and in ProbeBW_UP inflight grows without delivery,
 so a limit downstream of the sender caps it there
-([BENCH.md](BENCH.md#what-limits-one-flow-at-75-ms-november-11)). Striping one
+([bench-log.md](bench-log.md#what-limits-one-flow-at-75-ms-november-11)). Striping one
 flow across lanes raised its medians by 24–36% but doubled reordering and
 missed its bar. Balanced lanes cleared their decision-workload bar and became
 the default, then cut the loopback check by up to 77% (the same window
 limit) and went back off; lane-placement changes must clear both workloads.
 Two side-effect bars this day used a criterion that fails for any no-op 99.5%
-of the time; BENCH.md records a valid replacement.
+of the time; bench-log.md records a valid replacement.
 
 Stage 4 is done except OVS (absent from the test images) and converting
 locally bounded indexing in encoders and the batch planner. Today added
@@ -1462,7 +1466,7 @@ injection of worker and thread-start failures.
 Three performance changes are adopted: coalescing waiting ACKs per lane with
 32 transfer boxes per worker, draft 07's application-limited bubbles from a
 per-group unsent-data mask
-([BENCH.md](BENCH.md#application-limited-bubbles-from-unsent-data-november-10)),
+([bench-log.md](bench-log.md#application-limited-bubbles-from-unsent-data-november-10)),
 and draft 07's three-quantum offload budget, which lifts the loopback check's
 window-limited direction by up to 71%. The decision workload is CPU-bound: at
 sixteen flows every worker runs at 79–99% of a core, so moving work between
@@ -1488,7 +1492,7 @@ round's delivery rate and 70% of its old value, so under steady 1% random loss
 Cruise ratchets it down to about half of `max_bw`. The `tolerate_random_loss`
 switch, recorded in design section 9 and off by default, cuts only after a
 round above 2% loss and raises every target direction by 8–81%
-([BENCH.md](BENCH.md#tolerating-random-loss-below-bbrs-loss-threshold-november-10)).
+([bench-log.md](bench-log.md#tolerating-random-loss-below-bbrs-loss-threshold-november-10)).
 Its coexistence with competing flows is not yet measured.
 
 The single flow then stops near 1 Gbit/s per direction because one transmit
@@ -1507,7 +1511,7 @@ offered only 2.3–2.8 Gbit/s. Five production repeats show light load is
 bimodal: most runs miss under 1%, but one invocation in five collapses one
 direction to 0.16–0.37 Gbit/s through never-submitted expiry. Matched
 comparisons need three to five interleaved repeats per build;
-[BENCH.md](BENCH.md#decision-workload-and-its-noise-november-9) has the
+[bench-log.md](bench-log.md#decision-workload-and-its-noise-november-9) has the
 numbers.
 
 A diagnostics-only `trace` feature attributes each never-submitted frame to
@@ -1516,7 +1520,7 @@ from one lane that cannot reserve sent-history numbers: an unacknowledged tail
 pins the history floor, retirement waits for pressure and idle ACK work, and
 refused attempts consume packet numbers. Pacing, window, burst and closed
 issuance each explain under 5% of expired lifetimes.
-[BENCH.md](BENCH.md#light-load-expiry-traced-to-a-stalled-lane-november-9)
+[bench-log.md](bench-log.md#light-load-expiry-traced-to-a-stalled-lane-november-9)
 has the evidence.
 
 The fix retires handle-less history entries as each ACK finishes, requests
@@ -1525,7 +1529,7 @@ before allocating them, and keeps the last history numbers for probes and
 control. In matched repeats it raises most 2G and 5G directions by 22–116%
 and removes the observed collapses; four-flow L→R at 5G falls 14% because the
 left daemon's busiest worker reaches 96% CPU.
-[BENCH.md](BENCH.md#sent-history-headroom-removes-the-lane-stall-november-9)
+[bench-log.md](bench-log.md#sent-history-headroom-removes-the-lane-stall-november-9)
 records the comparison.
 
 New `tx_admission_drops` and `handoff_drops` subsets of `queue_drops` show
@@ -1540,7 +1544,7 @@ pre-integration 7.76 / 16.70, and roughly doubles delayed-path delivery until
 four cores saturate. Fixing BBR's rate and window gains only 5–16% on the
 delayed path. The shared-owner protocol is the limit; tuning inside it will
 not reach the gates.
-[BENCH.md](BENCH.md#the-shared-owner-sender-is-the-throughput-limit-november-9)
+[bench-log.md](bench-log.md#the-shared-owner-sender-is-the-throughput-limit-november-9)
 has the data.
 
 Design section 9 now specifies the replacement: published controller state
@@ -1557,7 +1561,7 @@ loss, idle restarts and application-limited marks, and the pinned draft-07
 delivery vectors replay identically through it. Grants, the shared sampling
 slab and ordered commits are gone. On the decision workload fourteen of
 sixteen 2G and 5G directions rise beyond production's range, by 16–129%
-([BENCH.md](BENCH.md#replacing-grants-with-a-shared-send-budget-november-9)).
+([bench-log.md](bench-log.md#replacing-grants-with-a-shared-send-budget-november-9)).
 The busiest worker now saturates on ACK handling. The zero-delay loopback
 overload check regresses by about a fifth without saturating any core. A
 diagnostic traces most of that to partial claims fragmenting sends. Claiming
@@ -1568,7 +1572,7 @@ retry does not help. No performance gate has passed.
 ### Next, in order
 
 Stages 2 through 5 close only when their gates pass. Work through this list;
-each item is one commit with its tests, both kernel suites, and a BENCH.md
+each item is one commit with its tests, both kernel suites, and a bench-log.md
 entry when it changes performance. Items 1 to 3 finish the
 [November 9 throughput audit](#november-9-throughput-audit) below, whose
 rules apply to all of them.
@@ -1583,11 +1587,11 @@ rules apply to all of them.
    between directions. At sixteen flows every worker already runs at 79–99%
    of a core, so moving ACK work around cannot help, and a pool of four
    reports per worker changed nothing on the single-flow target
-   ([BENCH.md](BENCH.md#whole-plan-claims-and-acks-routed-to-their-peer-owner-november-10)).
+   ([bench-log.md](bench-log.md#whole-plan-claims-and-acks-routed-to-their-peer-owner-november-10)).
 3. **Size capacities** (audit step 5). The ACK-box pool is done: 32 boxes per
    worker, with a newer ACK replacing one still waiting for the same lane,
    remove ACK-buffer drops and raise ten of sixteen decision directions by
-   5–37% ([BENCH.md](BENCH.md#more-ack-boxes-and-coalescing)). Remaining:
+   5–37% ([bench-log.md](bench-log.md#more-ack-boxes-and-coalescing)). Remaining:
    per-session retention credit that busy workers can borrow and shared receive
    slots per worker, each sized from the delayed and lossy rows, with memory
    cost reported. Target one flow at 5 Gbit/s at 7.5 ms with 0.5% and 1% loss
@@ -1599,11 +1603,11 @@ rules apply to all of them.
 4. **Finish stage 3.** General application-limited detection is done: a
    per-group unsent-data mask starts draft 07's bubble, which removed the
    warm-up collapse on the lossy target
-   ([BENCH.md](BENCH.md#application-limited-bubbles-from-unsent-data-november-10)).
+   ([bench-log.md](bench-log.md#application-limited-bubbles-from-unsent-data-november-10)).
    The container check with `tc netem` loss and reordering is done:
    `benches/netem_check.sh` passes with no duplicate delivery and a flat
    peak of about 137 MiB per daemon. The loss sweep is recorded
-   ([BENCH.md](BENCH.md#stage-3-loss-sweep-november-10)): 0.1% costs nothing
+   ([bench-log.md](bench-log.md#stage-3-loss-sweep-november-10)): 0.1% costs nothing
    measurable and 1% halves one 2G direction under draft 07, but 5% loss,
    independent or in bursts, collapses delivery below 11% of even a 0.5G offer
    because draft 07 treats sustained loss above 2% as congestion. Stage 3's
@@ -1617,21 +1621,21 @@ rules apply to all of them.
    follows. On November 10 the loopback overload
    check delivers 5.77 / 2.81 Gbit/s at 21 Gbit/s requested, after draft 07's
    three-quantum offload budget lifted the window-limited R→L sender by 71%
-   ([BENCH.md](BENCH.md#three-quantum-offload-budget-november-10)). On
+   ([bench-log.md](bench-log.md#three-quantum-offload-budget-november-10)). On
    November 11 the window RTT floor (design section 9) lifted the weaker
    direction again, to 5.49 / 5.70 Gbit/s
-   ([BENCH.md](BENCH.md#sizing-windows-from-at-least-one-ack-delay-november-11)):
+   ([bench-log.md](bench-log.md#sizing-windows-from-at-least-one-ack-delay-november-11)):
    the busiest threads now run at 98% and 83%. The 98% thread is the one
    worker that reads every QinQ flow, and it also receives the R→L lanes it
    owns. A trace shows L→R senders idling for want of its input, while its
    receive socket overflows and BBR cuts R→L after the losses. Letting tun
    spread reads (one tag, distinct ports per direction) lowers delivery and
    costs 23% more CPU per bit
-   ([BENCH.md](BENCH.md#whether-the-single-qinq-reader-limits-the-loopback-check-november-11)).
+   ([bench-log.md](bench-log.md#whether-the-single-qinq-reader-limits-the-loopback-check-november-11)).
    Thirty-two receive buffers instead of eight cut its overflows by 81% and
    raise the total 11%, but move capacity from L→R (−14%) to R→L (+37%) and
    were rejected
-   ([BENCH.md](BENCH.md#receive-buffers-for-a-busy-reader-november-11)).
+   ([bench-log.md](bench-log.md#receive-buffers-for-a-busy-reader-november-11)).
    Next: keep receive work off the worker that reads the TAP, or split TAP
    reading inside the daemon, so the two directions stop sharing one core.
    Placement alone cannot close the gate: at about 0.74 of a core per Gbit/s
@@ -1642,44 +1646,44 @@ rules apply to all of them.
    7.6%. On the decision workload sending takes 30%, TAP reads and writes
    15% each and `stage_recovery` 3%, so the per-frame I/O path is the general
    target and the journal's per-packet bookkeeping a loopback-rate one
-   ([BENCH.md](BENCH.md#receive-buffers-for-a-busy-reader-november-11)).
+   ([bench-log.md](bench-log.md#receive-buffers-for-a-busy-reader-november-11)).
    A 9000-byte outer path does the halving where the path allows it: the
    loopback check reaches 24–29 Gbit/s in total at 46–61% of a core per
    Gbit/s, up to 18.4 Gbit/s in one direction, with no thread saturated
-   ([BENCH.md](BENCH.md#a-9000-byte-outer-path-on-the-loopback-check-november-12)).
+   ([bench-log.md](bench-log.md#a-9000-byte-outer-path-on-the-loopback-check-november-12)).
    Next on that path: find what holds the weaker direction back when CPU
    does not, starting from the reordering and socket overflows.
    Waking only sleeping workers removed most of the 5–6% spent writing
    eventfds and landed: +2.5% on the loopback total, +0.9% median on the
    decision workload
-   ([BENCH.md](BENCH.md#waking-only-sleeping-workers-november-11)).
+   ([bench-log.md](bench-log.md#waking-only-sleeping-workers-november-11)).
    Arming the worker timer only before blocking cuts `timerfd_settime`
    calls by about half. It first won six of eight paired loopback runs on
    throughput, which an A/A run shows is noise; retested on CPU per
    delivered Gbit/s at the offer-limited 4G point, it used less in seven of
    eight alternating pairs (median −2.0%) and landed on November 12
-   ([BENCH.md](BENCH.md#arming-the-timer-only-before-blocking-november-11)).
+   ([bench-log.md](bench-log.md#arming-the-timer-only-before-blocking-november-11)).
    Since November 14 the deadline goes to `epoll_pwait2` instead, so no
    timer is set at all where Linux 5.11 or later runs
-   ([BENCH.md](BENCH.md#deadlines-through-epoll_pwait2-november-14-landed)). Sixteen workers per daemon raise the loopback total 36–38%
+   ([bench-log.md](bench-log.md#deadlines-through-epoll_pwait2-november-14-landed)). Sixteen workers per daemon raise the loopback total 36–38%
    with no thread saturated; there the limit is receive-socket overflow,
    which the container's 416 KiB receive buffer (no `CAP_NET_ADMIN` in the
    initial namespace) makes worse than a root deployment's 8 MiB
-   ([BENCH.md](BENCH.md#sixteen-workers-per-daemon-november-11-exploratory)).
+   ([bench-log.md](bench-log.md#sixteen-workers-per-daemon-november-11-exploratory)).
    The small-frame rows were rerun on November 12. They show the same two
    limits in another form: per-frame cost about 45% above the pre-recovery
    build, and transmit work tied to tun's uneven queue hash, which leaves
    some workers idle while the busiest readers saturate
-   ([BENCH.md](BENCH.md#small-frame-rows-at-the-current-build-november-12)).
+   ([bench-log.md](bench-log.md#small-frame-rows-at-the-current-build-november-12)).
    UDP lane locality keeps transmit work on the reading worker. Dropping
    it in an exploratory patch, with balanced lanes, delivers 15–19% more
    at the paced point but 18–20% less under overload, at 21–26% more CPU
    per frame, so it was rejected
-   ([BENCH.md](BENCH.md#without-udp-lane-locality-exploratory-rejected)).
+   ([bench-log.md](bench-log.md#without-udp-lane-locality-exploratory-rejected)).
    A first try spread the frames of reads that filled a whole batch, but
    under this load every read returns one UDP super-frame with the read
    limit at one, so it never fired
-   ([BENCH.md](BENCH.md#spreading-only-after-a-full-tap-read-exploratory-never-fired)).
+   ([bench-log.md](bench-log.md#spreading-only-after-a-full-tap-read-exploratory-never-fired)).
    A second try keyed on pending TAP inputs cannot fire either, because
    no read starts while inputs are pending. A real test needs a signal
    from outside the read path, such as how often reads find data at once
@@ -1700,11 +1704,11 @@ rules apply to all of them.
    and that heap with a counter-first coverage layout. The heap lowered
    cost per frame in all six of its pairs and raised unlimited delivery
    2–7%, but no candidate's median reached its 3–5% bar at those overloaded
-   points ([BENCH.md](BENCH.md#where-the-small-frame-cost-comes-from-november-12)).
+   points ([bench-log.md](bench-log.md#where-the-small-frame-cost-comes-from-november-12)).
    Retested once with the project's efficiency method (offer-limited
    point, eight alternating pairs, an A/A run alongside), the heap cut CPU
    per frame 4.2% and landed
-   ([BENCH.md](BENCH.md#the-expiry-heap-at-an-offer-limited-point-landed)).
+   ([bench-log.md](bench-log.md#the-expiry-heap-at-an-offer-limited-point-landed)).
    Giving one worker several TAP queues would not help the
    idle workers: under a random hash, a worker owning two of sixteen queues
    is as likely to get no flow as one owning one of eight (about 12% each
@@ -1727,13 +1731,13 @@ rules apply to all of them.
 7. **Stage 5:** profile what remains and try its candidates behind switches.
    As of November 13 the ACK-path fix has landed as `daemon.control_lane`,
    off by default, and measured on the decision workload
-   ([BENCH.md](BENCH.md#a-control-lane-for-acks-november-13)). The flow
+   ([bench-log.md](bench-log.md#a-control-lane-for-acks-november-13)). The flow
    table every TAP reader shares has replaced the per-reader tables under
    `balance_flows`: with both switches on it cuts the worst decision-workload
    reordering from 1.03 million frames per direction to 45,000 with
    delivery level or higher, and stays within 2% on the loopback check.
    Both switches are on by default (decision 5). The per-frame budget
-   ([BENCH.md](BENCH.md#the-per-frame-cost-budget-november-13)) is about
+   ([bench-log.md](bench-log.md#the-per-frame-cost-budget-november-13)) is about
    7,000 busy cycles per frame event per daemon, spread over ten parts, so a
    four-core R86S-class box could carry only about 10 Gbit/s. The top-down
    budget for 20 Gbit/s each way is in design section 13.1: 2,200–3,150
@@ -1743,7 +1747,7 @@ rules apply to all of them.
    Coverage planes (3–6%), a merged piece-reservation pass (about 2%) and
    receive admission without slot scans (about 2–3%) landed. Inline packet
    pieces, the first part of the compact per-packet record, showed no gain
-   ([BENCH.md](BENCH.md#inline-packet-pieces-november-13-rejected)): the
+   ([bench-log.md](bench-log.md#inline-packet-pieces-november-13-rejected)): the
    remaining per-packet costs are mostly per frame. Next, each judged on
    the full-size efficiency point (rotating rounds with an A/A copy):
    offload frames carrying TAP GSO super-frames with deferred checksums
@@ -1754,9 +1758,9 @@ rules apply to all of them.
    has landed, and so has step 2, the receiver: offload frames take runs of
    ordinary reassembly slots and reach the TAP with their virtio-net header
    or segmented in software, at no measurable cost to ordinary traffic
-   ([BENCH.md](BENCH.md#receiving-offload-frames-november-13-landed)).
+   ([bench-log.md](bench-log.md#receiving-offload-frames-november-13-landed)).
    Step 3, the sender, and step 4, the measurement, landed the same day
-   ([BENCH.md](BENCH.md#sending-offload-frames-november-13-landed)): the
+   ([bench-log.md](bench-log.md#sending-offload-frames-november-13-landed)): the
    sender cuts each super-frame into runs of up to two reassembly slots
    (12 segments of a 1500-byte MTU), and with both daemons on it CPU per
    delivered bit fell 14.7%. Whole 64 KB super-frames saved 23% but left a
@@ -1769,7 +1773,7 @@ rules apply to all of them.
    Receive without the reassembly copy was tried in four builds on November
    14 and rejected: each cost 15–20% because TAP writes stopped coalescing,
    for a cause not yet found
-   ([BENCH.md](BENCH.md#receive-without-the-reassembly-copy-november-14-rejected)).
+   ([bench-log.md](bench-log.md#receive-without-the-reassembly-copy-november-14-rejected)).
    Transmit sockets now force 2 MiB send buffers where `CAP_NET_ADMIN`
    allows, as receive sockets force 8 MiB; neither takes effect in the
    unprivileged test containers. The user asked for all three of: the cause
@@ -1777,7 +1781,7 @@ rules apply to all of them.
    to run), receive capacity under loss, and fewer cross-worker wakes.
 
    Receive capacity under loss: on the routed 4.5 ms path with 1% loss
-   ([results](benches/offload-lossy-path.json), arm `run0`) a receiving
+   ([results](../../benches/offload-lossy-path.json), arm `run0`) a receiving
    daemon refused 47,000–95,000 datagrams for want of slots and expired
    17,000–29,000 frames incomplete, each holding its slot for the full
    100 ms. Its sender meanwhile expired 2,200–4,500 partly sent frames and
@@ -1789,46 +1793,46 @@ rules apply to all of them.
    on the frame's lane. On that path frames lost fell from 7.7–11.3% to
    2.2–6.1% in six of six rounds, refused datagrams about fourfold, and
    the full-size efficiency point did not regress
-   ([BENCH.md](BENCH.md#announcing-abandoned-frames-november-14-landed)).
+   ([bench-log.md](bench-log.md#announcing-abandoned-frames-november-14-landed)).
    Receivers still refuse 6,000–28,000 datagrams per daemon there, so
    capacity under loss stays open. Workers already write a destination's
    eventfd only while it sleeps, so most wakes left are at light load. A
    blocking wait now passes its deadline to `epoll_pwait2` instead of
    setting the timerfd, which cut CPU per delivered bit 1.3% at the
    median against HEAD's copy over 12 rounds
-   ([BENCH.md](BENCH.md#deadlines-through-epoll_pwait2-november-14-landed)).
+   ([bench-log.md](bench-log.md#deadlines-through-epoll_pwait2-november-14-landed)).
    It also slept up to 50 µs of timer slack past each deadline, which
    raised frames lost on the lossy path from 3–8% to 8–25%; workers now set
    their slack to 1 ns, which brought loss back down (0.5–4.9%) and kept
    the CPU saving
-   ([BENCH.md](BENCH.md#timer-slack-under-epoll_pwait2-november-14-landed)).
+   ([bench-log.md](bench-log.md#timer-slack-under-epoll_pwait2-november-14-landed)).
    Frame coverage now keeps in-order ACKs of a clean frame as a prefix
    length instead of plane bits, which cut CPU per delivered bit 3.8%
    at the median on the full-size point
-   ([BENCH.md](BENCH.md#an-in-order-ack-prefix-in-frame-coverage-november-14-landed)).
+   ([bench-log.md](bench-log.md#an-in-order-ack-prefix-in-frame-coverage-november-14-landed)).
    Rerun after FRAME_ABANDON, offload frames still lose more on the lossy
    path (median 2.2% against 1.5%), so decision 8 stands, though the gap
    has narrowed from 11–27% against 4–13%
-   ([BENCH.md](BENCH.md#offload-frames-on-the-lossy-path-after-frame_abandon-november-14)).
+   ([bench-log.md](bench-log.md#offload-frames-on-the-lossy-path-after-frame_abandon-november-14)).
    The same prefix for receive coverage was rejected (−0.3% over 12
    rounds). Partial checksums (decision 9, design section 6) removed both
    per-frame checksum passes for 2.5%
-   ([BENCH.md](BENCH.md#partial-checksums-for-ordinary-frames-november-15-landed)).
+   ([bench-log.md](bench-log.md#partial-checksums-for-ordinary-frames-november-15-landed)).
    Frames read from the TAP singly with a partial checksum are still
    completed at read time and could take the same path. The user then
    chose sender bookkeeping. Per-packet send records measured at about
    20 cycles, so the per-packet record plan was dropped; moving coverage
    planes out of line, the first step of one hot line per frame, measured
    nothing either, since frame slots are reused LIFO and stay cached
-   ([BENCH.md](BENCH.md#per-frame-state-out-of-line-november-15-rejected)).
+   ([bench-log.md](bench-log.md#per-frame-state-out-of-line-november-15-rejected)).
    A fast path that frees retained, fully acknowledged, unmapped frames in
    the ACK pass landed: −2.8% on the small-frame point, level on the
    full-size point
-   ([BENCH.md](BENCH.md#freeing-retained-frames-in-the-ack-pass-november-15-landed)).
+   ([bench-log.md](bench-log.md#freeing-retained-frames-in-the-ack-pass-november-15-landed)).
    Expanding a super-frame's segments in runs, paying lookups, accounting
    and counters once per run, landed next: −1.9% on the small-frame point,
    −1.0% on the full-size point
-   ([BENCH.md](BENCH.md#expanding-super-frames-in-runs-november-15-landed)).
+   ([bench-log.md](bench-log.md#expanding-super-frames-in-runs-november-15-landed)).
    The send-side retained transition the design names next costs about 20
    cycles per frame, below what either point resolves. Then one flow
    striped with a receive-side reorder stage (decision 7).
@@ -1858,7 +1862,7 @@ rules apply to all of them.
    it if that case matters.
 
 If evidence shows a gate cannot be reached within the current design, write
-that conclusion with its evidence in BENCH.md and here instead of trying more
+that conclusion with its evidence in bench-log.md and here instead of trying more
 small changes.
 
 ## November 9 throughput audit
@@ -1881,7 +1885,7 @@ Rules it adds to "Rules for every change":
   Any replacement must keep one congestion budget per path group, account for
   every transmitted byte including partial sends, sample delivery rate
   exactly, and keep each packet's send before its ACK.
-- For every step, write in BENCH.md the hypothesis, the result that would
+- For every step, write in bench-log.md the hypothesis, the result that would
   confirm or refute it (written before running), the median and range over
   the repeats, and the decision. Keep rejected patches in `benches/`.
 - Update this checkpoint and README's status after each step.
@@ -1895,18 +1899,18 @@ Its steps, in order:
    16 flows, 0.5/2/5 Gbit/s and 0%/0.1% loss; 44-segment GSO stays an
    overload check only. Five production repeats measured the noise, and the
    generator's timer slack was found and removed.
-   [BENCH.md](BENCH.md#decision-workload-and-its-noise-november-9)
+   [bench-log.md](bench-log.md#decision-workload-and-its-noise-november-9)
 2. **Explain light-load expiry with a trace.** Done. The `trace` feature
    attributes each never-submitted frame's lifetime. Verdicts: one stalled
    lane while others had credit, confirmed; dropped ACK records mattered by
    stranding sent history, not through a congestion response; ProbeRTT,
    Drain, burst refusal and closed issuance were rejected at under 5% each.
    The fix and its regression tests are in.
-   [BENCH.md](BENCH.md#light-load-expiry-traced-to-a-stalled-lane-november-9)
+   [bench-log.md](bench-log.md#light-load-expiry-traced-to-a-stalled-lane-november-9)
 3. **Measure the coordination ceiling.** Done. The no-coordinator diagnostic
    recovers most of the pre-integration rate and the controller bypass does
    not, so the shared-owner protocol is the limit.
-   [BENCH.md](BENCH.md#the-shared-owner-sender-is-the-throughput-limit-november-9)
+   [bench-log.md](bench-log.md#the-shared-owner-sender-is-the-throughput-limit-november-9)
 4. **Redesign the coordinator and amend the design.** The section 9
    amendment, its equivalence oracle and the runtime replacement are done and
    measured. Sending ACKs from receive owners was measured and rejected.
@@ -1929,7 +1933,7 @@ and all 98 ignored tests on each of Linux 6.8 and 7.0, including the full
 returned/filtered-PTB and upward-retry checks. The latest completed performance
 comparison rejects early successor requests and receive-side ACK retention. Both pass their documented correctness suites,
 but the first still collapses under GSO overload and the second regresses
-bridged input. [BENCH.md](BENCH.md#successor-requests-and-ack-retention-do-not-fix-both-input-paths-november-8)
+bridged input. [bench-log.md](bench-log.md#successor-requests-and-ack-retention-do-not-fix-both-input-paths-november-8)
 contains the patches, all 24 measurements, drop attribution and test limits.
 
 No 20G local, 5G routed-loss or universal overload-plateau gate has passed.
@@ -2118,7 +2122,7 @@ optional bind device), `Peer` (name, endpoint name, optional raw IPv6 address,
 peer port, numeric scope ID, lane count, path group), `Session` (name, peer, cookie,
 TAP name defaulting to session name, inner MTU, optional MAC, queue count).
 Roles are elected and have no configuration field. Follow
-[config-model.md](config-model.md). `validate()` returns the first error:
+[config-model.md](../config-model.md). `validate()` returns the first error:
 duplicate names or cookies via `CookieIndex`, unknown endpoint or peer names,
 MTU out of range, port zero.
 The core accepts raw IPv6 addresses only; None leaves a peer waiting for an
@@ -2247,7 +2251,7 @@ reuseport collisions, so consecutive lanes spread across workers. Existing-frame
 unretained new pieces. Regression tests cover over-capacity bursts, GRO budgets,
 TAP WouldBlock and packed tails/heads; admission, queue, expiry and socket drops
 have separate counters. Release rate sweeps and residual overload analysis are
-recorded in BENCH.md; neither throughput acceptance gate is closed.
+recorded in bench-log.md; neither throughput acceptance gate is closed.
 
 The receive foundation is implemented early for step 1e: fixed frame storage,
 whole-packet ACK admission, permanent packet/frame windows, terminal bits,
@@ -2271,13 +2275,13 @@ ACK-retained traffic; fully submitted views are currently released. Tests cover 
 small-frame bursts, releasing early slots, individual expiry and quiescence with
 full return queues. The ten-second bidirectional TAP storm verifies integrity,
 duplicate suppression, observed packing and zero allocations/deallocations while
-reporting frame drops. The release baseline in BENCH.md now records single- and
+reporting frame drops. The release baseline in bench-log.md now records single- and
 multiple-flow small-frame and MTU-1500 traffic, per-direction delivery/loss, process
 CPU and per-core CPU/softirq. The original admission-pressure collapse is fixed;
 local TAP USO improves both MTU-1500 and small-frame delivery. The sampled
 UDP-input sweeps still show small overload declines with eight workers.
 Plateau checks and the measured CPU ceiling remain open.
-The post-locality profile in BENCH.md records no empty-buffer TAP reads;
+The post-locality profile in bench-log.md records no empty-buffer TAP reads;
 receive/TAP delivery and transmit flushing need finer attribution before
 another optimization. Its improving instrumented pair does not explain the
 remaining declines in uninstrumented repeats.
@@ -2289,7 +2293,7 @@ retain strict hashing. QinQ measurements show that full-lane hashing improves
 throughput when TAP input concentrates on one queue. TAP queue migration may
 reorder UDP frames; a frame and its repairs
 keep one lane. The expanded benchmark history measures this reordering without
-changing transport storage or admission. See BENCH.md for UDP/TCP comparisons.
+changing transport storage or admission. See bench-log.md for UDP/TCP comparisons.
 The November 6 cookie controls reduce reordering with aligned placement but do
 not establish a throughput gain. A separate full-batch queue rotation bug is
 fixed with per-lane pending FIFOs. The earlier deferred-frame marker missed
@@ -2299,7 +2303,7 @@ connection replacement. Admission/expiry remains bounded to 64 pending
 frames per turn, with round-robin service between ready lanes. Encapsulated IPv4/IPv6/Ethernet flow hashing now includes one
 inner header while retaining outer identity and strict pinning. Tagged SRv6
 release measurements verify that this spreads work and improves goodput;
-remaining losses and the throughput gates are still open. BENCH.md separates
+remaining losses and the throughput gates are still open. bench-log.md separates
 these findings from the remaining performance hypotheses.
 The final throughput gate remains open. Partial completion, GSO/GRO boundaries, MTU errors
 and allocation checks pass. The five frame-model regression cases
@@ -2354,9 +2358,9 @@ Do not defer this performance coverage to the stage 4 composition matrix.
   Direct veth probes exceed 20 Gbit/s each way. Four-/eight-worker harness
   smoke tests pass with plain UDP. B3 UDP/TCP super-frame input is implemented;
   unsupported offloads remain segmented by the kernel. Direct harness probes
-  do not pass the tunnel gate; see BENCH.md for measured transport limits.
+  do not pass the tunnel gate; see bench-log.md for measured transport limits.
 - Measure: record frames per second and CPU per core on the container
-  loopback in a `BENCH.md` table with kernel version and CPU model. These
+  loopback in a `bench-log.md` table with kernel version and CPU model. These
   numbers are a baseline until a complete-transport run demonstrates at least
   20 Gbit/s of delivered inner goodput in each direction simultaneously at
   inner MTU 1500. Also measure sustained small-frame bursts (60, 64 and 128 frame
@@ -2369,7 +2373,7 @@ The delayed benchmark now uses one endpoint veth NAPI queue. Captures traced
 unintended reordering to the old per-CPU receive backlog; the corrected short
 diagnostic runs have zero outer reordering and ordinary loss declarations.
 This fixes the lab path, not the transport's outstanding throughput gaps.
-BENCH.md retains the original results and the before/after evidence.
+bench-log.md retains the original results and the before/after evidence.
 
 ## Stage 3: recovery and congestion control — implemented
 
@@ -2454,7 +2458,7 @@ the previous 24-byte entries. Worker submission accounting and incoming ACK
 application now use these histories. Outgoing ACKs are now emitted through the shared
 control queue. Per-lane MTU probing and bounded payload recovery are connected
 to the workers. Complete congestion-control integration remains pending;
-README.md documents probe feedback, recovery and send-error handling.
+implementation-notes.md documents probe feedback, recovery and send-error handling.
 
 The pure draft-07 delivery sampler now has fixed vectors for ACK compression,
 idle restart, application bubbles, late ACKs after loss and duplicate suppression.
@@ -2505,7 +2509,7 @@ Worker zero owns the controllers and ordered sampler; TX workers own histories.
 Send-report storage is separate from feedback buffers. RTT uses original receive
 time, while delivery accounting uses fresh owner observation time. The
 first paced release sweep delivers only 0.67 to 0.76 Gbit/s per direction;
-`BENCH.md` records the regression and ongoing scheduling investigation.
+`bench-log.md` records the regression and ongoing scheduling investigation.
 Ready completion/feedback batches now use the remaining coordinator budget,
 and end-of-turn handoff avoids an extra worker-loop delay.
 Request scans retain priority after their first successful grant; regressions
@@ -2524,7 +2528,7 @@ cleanup tests pass. Returned plans now compact consumed metadata and append
 waiting frames without copying payloads or changing reserved packet bytes.
 Refill defers across packet-number gaps. Two matched release sweeps average
 2.55 / 2.45 Gbit/s paced and 2.45 / 2.79 unlimited, still far below the gates;
-individual directions remain variable. BENCH.md records the remaining loss,
+individual directions remain variable. bench-log.md records the remaining loss,
 forward decline in one sweep and thirteen reordered frames in another point.
 The coordinator now runs a bounded handoff of newly produced local ACK/loss
 reports to the shared owner before the next grant pass. A regression reproduces the previous
@@ -2536,7 +2540,7 @@ throughput and overload gates remain open.
 Earlier completion publication and sharing one bounded grant pass across ready
 workers have now been measured in isolated normal-release builds. Neither
 establishes a repeatable bidirectional gain, so both remain outside production.
-BENCH.md retains their patches, loss/CPU data and limits. Continue bounded
+bench-log.md retains their patches, loss/CPU data and limits. Continue bounded
 payload recovery, then return to sender profiling and all original performance
 gates in stage 5; no gate is waived and recovery is not the asserted cause of
 the current scheduling regression.
@@ -2618,7 +2622,7 @@ QinQ bursts, oversized sources, foreign credits, partial expansion/submission,
 repair, cleanup and generation replacement. The matched single-lane release
 sweep preserves about 1.9 Gbit/s through overload, instead of falling below
 0.6 Gbit/s; eight-lane throughput remains about 1.6–1.8 Gbit/s. Neither original
-performance target is met. See BENCH.md for CPU, loss and pressure attribution.
+performance target is met. See bench-log.md for CPU, loss and pressure attribution.
 
 A second bound now limits materialized unsent bytes to 64 discovered UDP payloads
 per lane, plus one frame. Remaining source children wait in order; other lanes
@@ -2712,7 +2716,7 @@ full expired batches sharing the cleanup budget.
 - Tests: the BBR and feedback cases under "Protocol and ownership regression
   cases" in section 14.1; a container test with `tc netem` loss and reorder
   inside the namespace proving no duplicate delivery and bounded memory; a
-  loss sweep (0, 0.1, 1, 5 percent) recorded in `BENCH.md`. Include RTTs of
+  loss sweep (0, 0.1, 1, 5 percent) recorded in `bench-log.md`. Include RTTs of
   4.5 and 7.5 ms to exercise the real-access target: at least 5 Gbit/s over
   routed IPv6 10G-EPON with nonzero packet loss. Record independent and burst
   loss separately; simulated results still require validation on real access lines.
@@ -2725,7 +2729,7 @@ full expired batches sharing the cleanup budget.
   Record the tested kernel matrix and exercise unavailable-feature fallbacks;
   Linux 6.8 source citations and tests alone do not establish compatibility.
   The matrix is Linux 5.0.0 (emulated, no network card), 6.8 and 7.0
-  (containers); README.md's kernel table names each fallback and the suite
+  (containers); implementation-notes.md's kernel table names each fallback and the suite
   runs them on 5.0.
 - Implement section 11's TAP lifetime contract. Keep published devices alive
   through worker/socket failures and shutdown unless removal was explicitly
@@ -2807,7 +2811,7 @@ full expired batches sharing the cleanup budget.
   and 7.0). On November 12 the last 93 indexing sites Clippy's
   `indexing_slicing` lint reported in the encoders and the batch planner
   (`wire.rs`, `pack.rs`) became checked access, at equal per-frame cost
-  ([BENCH.md](BENCH.md#checked-indexing-in-the-encoders-and-batch-planner-november-12)).
+  ([bench-log.md](bench-log.md#checked-indexing-in-the-encoders-and-batch-planner-november-12)).
 
   ```sh
   cargo clippy --release --target x86_64-unknown-linux-musl --lib --all-features -- \
@@ -2882,9 +2886,9 @@ Only with a profile showing the bottleneck. Candidates in the order the
 design names them: reuseport steering, inner GSO representation as a
 negotiated optional feature bit, single-flow striping with a bounded reorder
 queue, FEC. Each one lands behind a config switch defaulting to off until its
-`BENCH.md` row shows a win on the target CPU budget.
+`bench-log.md` row shows a win on the target CPU budget.
 
-November 10 evidence for that list, all in BENCH.md:
+November 10 evidence for that list, all in bench-log.md:
 
 - Single-flow striping: one flow stops near 1 Gbit/s per direction because one
   transmit worker carries it and saturates, even with `tolerate_random_loss`.
@@ -2892,9 +2896,9 @@ November 10 evidence for that list, all in BENCH.md:
   Sixteen-frame runs striped across lanes raise every median by 24–36% to
   about 1.95 Gbit/s but double reordering and missed their stated bar in one
   direction, so the switch was not kept
-  ([BENCH.md](BENCH.md#striping-one-flow-across-lanes-november-11)). A
+  ([bench-log.md](bench-log.md#striping-one-flow-across-lanes-november-11)). A
   profile on the remote host places the next single-flow limit downstream of
-  the sender ([BENCH.md](BENCH.md#what-limits-one-flow-at-75-ms-november-11)).
+  the sender ([bench-log.md](bench-log.md#what-limits-one-flow-at-75-ms-november-11)).
 - Lane placement for few flows: `flow_hash` uses fixed keys, so four flows
   land on two lanes in one direction and three in the other, every run, and
   leave workers idle. Load-aware assignment must still pin a flow while its
@@ -2904,9 +2908,9 @@ November 10 evidence for that list, all in BENCH.md:
   direction rises 12–89% and every 5G row total 5–30% and weaker direction
   16–86%, and it was briefly the default. But the loopback overload check
   fell from 6.54 / 2.30 to 1.49 / 1.45 Gbit/s with no thread busy
-  ([BENCH.md](BENCH.md#round-robin-lanes-by-default-november-11)): the window
+  ([bench-log.md](bench-log.md#round-robin-lanes-by-default-november-11)): the window
   limit the RTT floor later removed. Re-evaluated after the floor
-  ([BENCH.md](BENCH.md#balanced-lanes-after-the-window-floor-november-11)),
+  ([bench-log.md](bench-log.md#balanced-lanes-after-the-window-floor-november-11)),
   the single-flow target rises 42–58% and decision medians 19%, but the
   loopback check and the formerly favoured decision directions still lose up
   to 14%, so it stays off. Its single-flow gain is incidental striping: tun
@@ -2920,14 +2924,14 @@ November 10 evidence for that list, all in BENCH.md:
   one flow at 5% loss rises from under 10 Mbit/s to about 0.45 Gbit/s with a
   competing TCP flow's share unchanged, but costs 3% at 1% loss, so it stays
   at the draft's default
-  ([BENCH.md](BENCH.md#a-configurable-loss-threshold-for-random-loss-november-12)).
+  ([bench-log.md](bench-log.md#a-configurable-loss-threshold-for-random-loss-november-12)).
   The 5% row still reaches under a tenth of its offer.
 - Batching while application-limited: correctly marked light load stays in
   Startup and sends about 1.4 frames per claim, costing CPU at equal delivery.
   On November 12 the decision workload cost about 480% of a core per Gbit/s
   at 0.5G against 190–220% at 2G and 5G: every frame pays its own TAP read,
   grant round trip, send and TAP write, with about one frame per syscall
-  ([BENCH.md](BENCH.md#cost-at-light-load-november-12)). Candidates: a short
+  ([bench-log.md](bench-log.md#cost-at-light-load-november-12)). Candidates: a short
   per-lane hold time, aggregation across lanes, or spendable credit that
   skips the grant round trip, each with its own latency or pacing bar. The
   hold landed on November 12 as `daemon.tx_hold_us`, off by default: at 200
@@ -2938,10 +2942,10 @@ November 10 evidence for that list, all in BENCH.md:
   worker as supplying its group only from two datagrams (as Linux TCP
   ignores under one MSS) keeps the 5.5% gain and returns the drops to the
   control's range, though one run still missed 0.19% of a direction
-  ([BENCH.md](BENCH.md#held-data-and-application-limited-marking)).
+  ([bench-log.md](bench-log.md#held-data-and-application-limited-marking)).
   `udp_load` now measures one-way delay: at 0.5G the hold adds about 33 µs
   at the median and 0.2 ms at p99, and nothing at 5G
-  ([BENCH.md](BENCH.md#what-the-hold-costs-in-latency)). A rerun on the
+  ([bench-log.md](bench-log.md#what-the-hold-costs-in-latency)). A rerun on the
   current build repeats the 6% saving but also a small loss: R→L missing
   median 0.145% against 0.065%, worst run 0.43%. A default change needs
   that loss removed. The same measurement found frames
@@ -2950,14 +2954,14 @@ November 10 evidence for that list, all in BENCH.md:
   input queue, so tun's ring aged. Gating reads only on the worker's own
   inputs cut p99.9 from 0.1–0.4 s to 30–66 ms and the maximum from up to
   1.6 s to 161 ms, with throughput within noise
-  ([BENCH.md](BENCH.md#frames-seconds-old-under-overload-november-12)).
+  ([bench-log.md](bench-log.md#frames-seconds-old-under-overload-november-12)).
   Most of the remaining overload delay is the kernel's TAP ring: on the
   loopback check 64 entries instead of 500 cut the median from 34–50 ms to
   4–8 ms with delivery unchanged. README recommends a short ring; whether
   the daemon should set one on the TAPs it creates is the user's call.
   Fixed per-turn work matters here too: sweeping only occupied receive slots
   for ACKs cut light-load CPU per Gbit/s by 4.1%
-  ([BENCH.md](BENCH.md#scanning-only-occupied-receive-slots-for-acks-november-12));
+  ([bench-log.md](bench-log.md#scanning-only-occupied-receive-slots-for-acks-november-12));
   masking the TAP flush and deadline scans too gave a −2.4% median but missed
   its five-of-six bar and was rejected, and skipping the extra turn after
   handing sender messages to other workers changed nothing. Light-load pairs
@@ -2965,13 +2969,13 @@ November 10 evidence for that list, all in BENCH.md:
   order and effects clearly larger than that.
 - `tolerate_random_loss` by default: measured on November 11 against one TCP
   CUBIC flow at a 1 Gbit/s, 7.5 ms bottleneck
-  ([BENCH.md](BENCH.md#coexistence-with-tolerate_random_loss-november-11)).
+  ([bench-log.md](bench-log.md#coexistence-with-tolerate_random_loss-november-11)).
   With a one-BDP queue draft 07 and CUBIC share about evenly and the switch
   changes nothing; with a quarter-BDP queue it cut TCP's median by 20%. A
   queue check now also cuts on a loss round whose RTT samples rise more than
   max(min_rtt / 8, 250 µs): TCP keeps its share, the lossy target rises 4–26%,
   and the switch is on by default
-  ([BENCH.md](BENCH.md#tolerating-random-loss-only-without-queueing-delay-november-11)).
+  ([bench-log.md](bench-log.md#tolerating-random-loss-only-without-queueing-delay-november-11)).
   Checking each round's smallest RTT instead did not help the single-flow
   target then, which lane placement held. On November 16 it did land: on
   the lossy multi-flow point the largest sample tripped the check in 88%
@@ -2980,7 +2984,7 @@ November 10 evidence for that list, all in BENCH.md:
   them. Judged by the round's smallest sample, less the receiver's ACK
   hold, that point loses 0.02–0.04%, the competing TCP share is not
   reduced, and the full-size point is unchanged
-  ([BENCH.md](BENCH.md#where-the-lossy-point-loses-its-frames-november-16)).
+  ([bench-log.md](bench-log.md#where-the-lossy-point-loses-its-frames-november-16)).
   The 5% loss rows still need FEC or a loss-agnostic response.
 
 ## Stage 6: protocol freeze — done on November 27
@@ -3019,4 +3023,4 @@ day from the profiles that had been measured. Against them:
 - Do not report readiness before every configured TAP exists, and do not
   make readiness wait for anything else.
 - Do not put measurements from a particular machine in the design or README;
-  they belong in `BENCH.md` with their hardware row.
+  they belong in `bench-log.md` with their hardware row.

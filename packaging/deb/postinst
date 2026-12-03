@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+[ "$1" = configure ] || exit 0
+# The Debian helper preserves administrator masks and enable/disable state.
+deb-systemd-helper unmask unquic.service
+if deb-systemd-helper --quiet was-enabled unquic.service; then
+    deb-systemd-helper enable unquic.service
+else
+    deb-systemd-helper update-state unquic.service
+fi
+if [ -d /run/systemd/system ]; then
+    systemctl --system daemon-reload
+    if [ -z "${2:-}" ]; then
+        deb-systemd-invoke start unquic.service
+    else
+        echo 'unquic: upgrade installed; move the running daemon to it with unquic restart /run/unquic.pid'
+    fi
+else
+    echo 'unquic: systemd is not running; start the daemon through your service manager'
+fi

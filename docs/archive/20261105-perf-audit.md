@@ -1,11 +1,11 @@
 # Performance audit: why the local 20 Gbit/s gate fails, and what to change
 
-Date: 2026-11-05. Code audited at `3c42142`. Data from [BENCH.md](BENCH.md) and
-[benches/tap_transport-overload.json](benches/tap_transport-overload.json).
+Date: 2026-11-05. Code audited at `3c42142`. Data from [BENCH.md](../BENCH.md) and
+[benches/tap_transport-overload.json](../../benches/tap_transport-overload.json).
 
 This is the historical audit of `3c42142`. Subsequent measurements, rejected
-experiments and current decisions are recorded in [BENCH.md](BENCH.md) and
-[ROADMAP.md](ROADMAP.md); they supersede the recommendations below.
+experiments and current decisions are recorded in [BENCH.md](../BENCH.md) and
+[ROADMAP.md](../ROADMAP.md); they supersede the recommendations below.
 
 This file is an instruction list for whoever does the next performance work.
 Each fix names the code it touches, what to change, what it should buy, and
@@ -62,62 +62,62 @@ Two further conclusions follow:
 
 Read these before changing anything. Line numbers are at `3c42142`.
 
-- **One syscall per frame, both directions.** [src/tap.rs:167-187](src/tap.rs#L167-L187)
-  reads one frame per `read`; [src/tap.rs:193-206](src/tap.rs#L193-L206)
-  writes one frame per `write`. [src/worker.rs:1662-1724](src/worker.rs#L1662-L1724)
+- **One syscall per frame, both directions.** [src/tap.rs:167-187](../../src/tap.rs#L167-L187)
+  reads one frame per `read`; [src/tap.rs:193-206](../../src/tap.rs#L193-L206)
+  writes one frame per `write`. [src/worker.rs:1662-1724](../../src/worker.rs#L1662-L1724)
   loops up to 64 reads per ready TAP and ends every loop with a wasted
-  `EAGAIN` read unless 64 was reached. [src/worker.rs:2000-2043](src/worker.rs#L2000-L2043)
+  `EAGAIN` read unless 64 was reached. [src/worker.rs:2000-2043](../../src/worker.rs#L2000-L2043)
   writes frames one by one. `TUNSETOFFLOAD` is set to zero and `IFF_VNET_HDR`
-  is off at [src/tap.rs:77-85](src/tap.rs#L77-L85), so the kernel never hands
+  is off at [src/tap.rs:77-85](../../src/tap.rs#L77-L85), so the kernel never hands
   the daemon a super-frame and the daemon can never hand one back.
-- **Three quarters of transmit frames change worker.** [src/worker.rs:1694-1697](src/worker.rs#L1694-L1697)
+- **Three quarters of transmit frames change worker.** [src/worker.rs:1694-1697](../../src/worker.rs#L1694-L1697)
   picks the lane as `flow_hash % tx_lanes` and the owner as `lane % workers`.
   With four lanes and four workers, a frame read on TAP queue `w` goes to
   worker `w` only one time in four. Each crossing costs an SPSC push, an
   `eventfd` write, a cache-cold read of the frame bytes by the owner's
   `sendmmsg`, and a `Free` event plus another `eventfd` write to return the
-  buffer ([src/worker.rs:911-951](src/worker.rs#L911-L951)).
+  buffer ([src/worker.rs:911-951](../../src/worker.rs#L911-L951)).
 - **Three quarters of received datagrams change worker.** The receive owner
-  is `(lane - 1 + session) % queue_count` at [src/worker.rs:1489-1490](src/worker.rs#L1489-L1490),
+  is `(lane - 1 + session) % queue_count` at [src/worker.rs:1489-1490](../../src/worker.rs#L1489-L1490),
   while the kernel's reuseport hash picks the socket from the outer
   four-tuple. Nothing aligns them, so most GRO aggregates are forwarded as
-  `Event::Packet` ([src/worker.rs:1514-1524](src/worker.rs#L1514-L1524)) and
-  the reassembly copy at [src/reassembly.rs:184-209](src/reassembly.rs#L184-L209)
+  `Event::Packet` ([src/worker.rs:1514-1524](../../src/worker.rs#L1514-L1524)) and
+  the reassembly copy at [src/reassembly.rs:184-209](../../src/reassembly.rs#L184-L209)
   runs on a core that did not receive the bytes.
-- **A timer syscall nearly every turn.** [src/worker.rs:2362-2397](src/worker.rs#L2362-L2397)
+- **A timer syscall nearly every turn.** [src/worker.rs:2362-2397](../../src/worker.rs#L2362-L2397)
   computes the deadline as the minimum over every pending and batched frame.
   Under load the oldest frame leaves every turn, the minimum moves, and
-  [src/worker.rs:151-153](src/worker.rs#L151-L153) re-arms `timerfd` because
+  [src/worker.rs:151-153](../../src/worker.rs#L151-L153) re-arms `timerfd` because
   it only skips an exactly equal deadline.
 - **Other per-turn fixed costs.** `epoll_wait` with a zero timeout whenever
-  there is backlog ([src/worker.rs:778-781](src/worker.rs#L778-L781)); up to
-  one `eventfd` write per peer worker per turn ([src/worker.rs:943-951](src/worker.rs#L943-L951));
-  all counters republished every turn ([src/worker.rs:766](src/worker.rs#L766),
-  [src/worker.rs:819-858](src/worker.rs#L819-L858)); a scan of every
-  pending frame and ready batch at [src/worker.rs:754-764](src/worker.rs#L754-L764).
+  there is backlog ([src/worker.rs:778-781](../../src/worker.rs#L778-L781)); up to
+  one `eventfd` write per peer worker per turn ([src/worker.rs:943-951](../../src/worker.rs#L943-L951));
+  all counters republished every turn ([src/worker.rs:766](../../src/worker.rs#L766),
+  [src/worker.rs:819-858](../../src/worker.rs#L819-L858)); a scan of every
+  pending frame and ready batch at [src/worker.rs:754-764](../../src/worker.rs#L754-L764).
   The profile recorded 4 thousand to 81 thousand turns per second per worker,
   with the control worker spinning fastest.
 - **Shallow pools turn jitter into drops.** Every pool entry is a 64 KiB
-  buffer ([src/worker.rs:271](src/worker.rs#L271), [src/worker.rs:316](src/worker.rs#L316))
-  and there are 128 per worker ([src/runtime.rs:25](src/runtime.rs#L25)), of
-  which 8 are the receive reserve ([src/worker.rs:273](src/worker.rs#L273)).
+  buffer ([src/worker.rs:271](../../src/worker.rs#L271), [src/worker.rs:316](../../src/worker.rs#L316))
+  and there are 128 per worker ([src/runtime.rs:25](../../src/runtime.rs#L25)), of
+  which 8 are the receive reserve ([src/worker.rs:273](../../src/worker.rs#L273)).
   So a worker can hold 120 frames of 1.5 KB in 7.5 MiB of storage, which is
   290 µs of traffic at the gate rate, and at most 8 GRO aggregates per
-  `recvmmsg`. Each receive lane has 64 frame slots ([src/reassembly.rs:18](src/reassembly.rs#L18)),
+  `recvmmsg`. Each receive lane has 64 frame slots ([src/reassembly.rs:18](../../src/reassembly.rs#L18)),
   which is 155 µs at the gate rate. The receive socket keeps the kernel
-  default buffer (no `SO_RCVBUF` at [src/socket.rs:106-119](src/socket.rs#L106-L119)),
+  default buffer (no `SO_RCVBUF` at [src/socket.rs:106-119](../../src/socket.rs#L106-L119)),
   about 208 KiB, which is three GRO aggregates. The TAP ring is the kernel
   default of 500 frames per queue. These are the sources of the 146 thousand
   socket-overflow SKBs and 6.3 million TAP TX drops in the drop table.
-- **Outer payload fixed at 1232 bytes.** [src/lib.rs:38](src/lib.rs#L38) and
-  [src/worker.rs:446](src/worker.rs#L446). A 1514-byte frame becomes 1164 plus
+- **Outer payload fixed at 1232 bytes.** [src/lib.rs:38](../../src/lib.rs#L38) and
+  [src/worker.rs:446](../../src/worker.rs#L446). A 1514-byte frame becomes 1164 plus
   350 bytes and about 1.3 datagrams after tail packing. The socket API already
-  accepts up to 1452 ([src/socket.rs:23](src/socket.rs#L23)), which gives
+  accepts up to 1452 ([src/socket.rs:23](../../src/socket.rs#L23)), which gives
   1384 plus 130 bytes and about 1.1 datagrams per frame.
-- **Three decode passes per datagram.** [src/wire.rs:543-567](src/wire.rs#L543-L567)
-  validates every record, [src/wire.rs:575-586](src/wire.rs#L575-L586) decodes
-  them again on iteration, and [src/reassembly.rs:386-479](src/reassembly.rs#L386-L479)
-  iterates twice. The piece copy at [src/reassembly.rs:184-209](src/reassembly.rs#L184-L209)
+- **Three decode passes per datagram.** [src/wire.rs:543-567](../../src/wire.rs#L543-L567)
+  validates every record, [src/wire.rs:575-586](../../src/wire.rs#L575-L586) decodes
+  them again on iteration, and [src/reassembly.rs:386-479](../../src/reassembly.rs#L386-L479)
+  iterates twice. The piece copy at [src/reassembly.rs:184-209](../../src/reassembly.rs#L184-L209)
   copies 64 bytes per loop iteration with a mask test each time, even when the
   whole range is fresh.
 
@@ -131,7 +131,7 @@ the ones named below are the ones each item is most likely to break.
 ### Tier A: remove waste that is already measurable
 
 **A1. Make transmit lanes worker-local.**
-In `read_tap` ([src/worker.rs:1694-1697](src/worker.rs#L1694-L1697)) choose
+In `read_tap` ([src/worker.rs:1694-1697](../../src/worker.rs#L1694-L1697)) choose
 among the lanes this worker owns: `own = lanes where lane % workers == id`,
 then `buffer.lane = own[flow_hash % own.len()]`. Keep the current handoff as
 the fallback when a worker owns no lane (`tx_lanes < queue_count`). The flow
@@ -148,7 +148,7 @@ The kernel runs `SO_ATTACH_REUSEPORT_CBPF` programs on the UDP payload, so the
 program can read the lane at payload offset 36 and the cookie at 4..20. Emit
 the program with `libc::sock_fprog` (no new crate, no CAP_BPF): load halfword
 at 36, subtract 1, add the word at offset 16 (low cookie bits), modulo the
-socket count, return. Change the owner rule at [src/worker.rs:1489-1490](src/worker.rs#L1489-L1490)
+socket count, return. Change the owner rule at [src/worker.rs:1489-1490](../../src/worker.rs#L1489-L1490)
 to the same expression, `(lane - 1 + cookie_low32) % queue_count`, and update
 the sentence in initial-design.md section 10 and README.md that state the
 session-index rule. The cookie term keeps single-lane sessions spread, which
@@ -157,7 +157,7 @@ The program returns a socket index in bind order, so bind every reuseport
 member of an endpoint on worker 0 in worker order, attach the program after
 the last bind, and hand the descriptors to the other workers through the
 existing control events instead of letting each worker bind in `setup`
-([src/worker.rs:1099-1122](src/worker.rs#L1099-L1122)). A failed bind retries
+([src/worker.rs:1099-1122](../../src/worker.rs#L1099-L1122)). A failed bind retries
 the whole endpoint group, as now. Keep the forwarding path: it still covers a
 group with a missing member and lane 0 handshakes.
 Buys: no `Event::Packet` handoffs for data; the reassembly copy is cache-hot;
@@ -168,7 +168,7 @@ each worker's `rx_outer_bytes` is nonzero while its peers' `queue_drops` are
 zero.
 
 **A3. Stop re-arming the timer every turn.**
-In `Reactor::arm` ([src/worker.rs:151-153](src/worker.rs#L151-L153)) keep the
+In `Reactor::arm` ([src/worker.rs:151-153](../../src/worker.rs#L151-L153)) keep the
 armed deadline when it is at or before the requested one; frame deadlines are
 100 ms out and only ever move later, so the timer fires once and is re-armed
 once per expiry instead of once per turn. Also round requested deadlines up to
@@ -177,11 +177,11 @@ Check: `notifications_timers_and_fd_interests_remain_ready_until_consumed`.
 
 **A4. Cut the other per-turn fixed costs.**
 Publish counters at most once per millisecond or every 256 turns, not every
-turn ([src/worker.rs:766](src/worker.rs#L766)). Track the pending-frame
+turn ([src/worker.rs:766](../../src/worker.rs#L766)). Track the pending-frame
 deadline minimum incrementally instead of scanning `pending` and every batch
-in `deadline` ([src/worker.rs:2387-2395](src/worker.rs#L2387-L2395)); a
+in `deadline` ([src/worker.rs:2387-2395](../../src/worker.rs#L2387-L2395)); a
 monotonic queue only needs its front. Replace the per-turn scan at
-[src/worker.rs:754-764](src/worker.rs#L754-L764) with a `blocked_lanes`
+[src/worker.rs:754-764](../../src/worker.rs#L754-L764) with a `blocked_lanes`
 bitmask maintained where `tx.blocked` changes. The trailing `EAGAIN` read in
 `read_tap` cannot be avoided (a TAP read has no short-read signal), so raise
 the per-event read budget from 64 to 128 to halve its share; A6 supplies the
@@ -192,7 +192,7 @@ Check: no new test; watch `turns` per second in the sampling profile fall.
 
 **A5. Raise the outer payload to 1452 for the local gate.**
 Add a per-peer `outer_payload_limit` (1232 to 1452, default 1232) to the
-config and thread it to `TxBatch::prepare` ([src/worker.rs:446](src/worker.rs#L446)),
+config and thread it to `TxBatch::prepare` ([src/worker.rs:446](../../src/worker.rs#L446)),
 `send_record` and `send_batch` in place of `BASE_UDP_PAYLOAD`. Document it as
 an operator assertion that the path carries 1500-byte outer packets, to be
 replaced by DPLPMTUD in stage 3; an `EMSGSIZE` still disables the batch as
@@ -205,17 +205,17 @@ and 1453.
 Replace the single 64 KiB buffer pool with two: transmit frame buffers of
 `MAX_FRAME_LEN + 1` bytes, 1024 per worker (9 MiB), and receive buffers of
 64 KiB, 32 per worker (2 MiB). Update `Worker::storage_bytes`
-([src/worker.rs:522-576](src/worker.rs#L522-L576)) and `frame_quota`
-([src/worker.rs:293-300](src/worker.rs#L293-L300)); 1024 frames per worker
+([src/worker.rs:522-576](../../src/worker.rs#L522-L576)) and `frame_quota`
+([src/worker.rs:293-300](../../src/worker.rs#L293-L300)); 1024 frames per worker
 times four workers stays under the 8192-frame and 64 MiB per-direction
 ceilings at 9022 bytes. Raise `RECEIVE_BUFFERS` to 32 and the receive budget
-([src/worker.rs:284-288](src/worker.rs#L284-L288)) to 256 datagrams per turn
+([src/worker.rs:284-288](../../src/worker.rs#L284-L288)) to 256 datagrams per turn
 once A7 gives the slots to hold them.
 Buys: a worker can absorb a 2.5 ms turn instead of 0.3 ms before the TAP ring
 or the socket overflows.
 Check: `origin_reservations_bound_every_session_direction`,
 `receive_and_transmit_cannot_exhaust_each_others_buffers`, the memory-limit
-test in [src/runtime.rs:538-552](src/runtime.rs#L538-L552).
+test in [src/runtime.rs:538-552](../../src/runtime.rs#L538-L552).
 
 **A7. Share receive frame slots across a worker's lanes.**
 Today each of the 64 lane tables owns 64 slots of 9022 bytes, so a worker's
@@ -225,18 +225,18 @@ the slot storage to one pool per session per worker of
 let `reassembly::Lane` borrow slot indices from it. `FRAME_CAPACITY` becomes
 the per-lane cap on borrowed slots, not a storage size; keep it at 64 for the
 pressure semantics or raise it to the pool size. The compile-time asserts at
-[src/worker.rs:290-291](src/worker.rs#L290-L291) move to the pool constructor.
+[src/worker.rs:290-291](../../src/worker.rs#L290-L291) move to the pool constructor.
 Buys: the admission-pressure path stops firing at the gate rate.
 Check: `tests/reassembly.rs` pressure and expiry cases, `receive_bursts_budget_expanded_datagrams_records_and_bytes`,
 `blocked_tap_keeps_tails_but_never_acks_an_unretained_head`.
 
 **A8. Deeper kernel queues.**
 Set `SO_RCVBUFFORCE` to 8 MiB on receive sockets in `bind_inner`
-([src/socket.rs:106-119](src/socket.rs#L106-L119)); the daemon already holds
+([src/socket.rs:106-119](../../src/socket.rs#L106-L119)); the daemon already holds
 `CAP_NET_ADMIN` for the TAP, and the option bypasses `rmem_max` without a host
 sysctl. Fall back to `SO_RCVBUF` on `EPERM` and count the failure. In the
 bench script, run `ip link set uq-$side txqueuelen 10000` inside each
-namespace before `up` ([benches/tap_transport.sh:79-82](benches/tap_transport.sh#L79-L82));
+namespace before `up` ([benches/tap_transport.sh:79-82](../../benches/tap_transport.sh#L79-L82));
 that is administrative state and stays outside the daemon.
 Check: `socket_options_enforce_wire_and_descriptor_policy` reads the option back.
 
@@ -244,7 +244,7 @@ Check: `socket_options_enforce_wire_and_descriptor_policy` reads the option back
 Have `Datagram::decode` fill a fixed `[RecordDesc; 64]` (type, offset, length,
 and the DATA fields) and make `records()` iterate that array; `admit` then
 needs no second decode. In `Frame::piece`
-([src/reassembly.rs:184-209](src/reassembly.rs#L184-L209)) test the covered
+([src/reassembly.rs:184-209](../../src/reassembly.rs#L184-L209)) test the covered
 words first and, when the whole range is fresh, do one `copy_from_slice` and
 one mask update per word.
 Buys: a few hundred nanoseconds per datagram at two million per second.
@@ -267,10 +267,10 @@ the test container; Docker's default seccomp profile denies it, Incus
 unprivileged containers normally allow it.
 
 **B1. Write coalesced USO super-frames to the TAP (lossless).**
-Open TAP queues with `IFF_VNET_HDR` ([src/tap.rs:77-83](src/tap.rs#L77-L83));
+Open TAP queues with `IFF_VNET_HDR` ([src/tap.rs:77-83](../../src/tap.rs#L77-L83));
 reads then carry a 10-byte `virtio_net_hdr` prefix to skip (with
 `TUNSETOFFLOAD` still zero it is always `gso_type = NONE`), and writes may
-carry one. In `flush_rx` ([src/worker.rs:2000-2043](src/worker.rs#L2000-L2043)),
+carry one. In `flush_rx` ([src/worker.rs:2000-2043](../../src/worker.rs#L2000-L2043)),
 before writing, group the lane's ready frames by inner flow and emit each run
 of coalescible frames as one `writev`: a 10-byte header with
 `flags = NEEDS_CSUM`, `gso_type = UDP_L4`, `hdr_len = 42`, `gso_size =` the UDP
@@ -310,7 +310,7 @@ would make the kernel punt reads to its worker pool, which B0 must rule out.
 
 **B3. Accept super-frames from the host TAP and segment them in userspace.**
 Enable `TUN_F_CSUM | TUN_F_TSO4 | TUN_F_TSO6 | TUN_F_USO4 | TUN_F_USO6` in
-`TUNSETOFFLOAD` ([src/tap.rs:85](src/tap.rs#L85)). The host then hands the
+`TUNSETOFFLOAD` ([src/tap.rs:85](../../src/tap.rs#L85)). The host then hands the
 daemon one read per TCP send or per `UDP_SEGMENT` send, up to 64 KiB, with a
 partial checksum. Before packing, split the super-frame into wire frames
 (headers rewritten per segment, sequence and IP ID advanced, the transport

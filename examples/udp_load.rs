@@ -1,4 +1,4 @@
-//! Linux-only concurrent UDP load tool. See benches/udp_load.md.
+//! Linux-only concurrent UDP load tool. See docs/udp_load.md.
 use std::{
     io,
     net::{IpAddr, SocketAddr, UdpSocket},

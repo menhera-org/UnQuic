@@ -90,7 +90,14 @@ if [ "$PACKAGED" = 1 ]; then
     # One template: the packaged unit is what the installed binary prints.
     unquic systemd-unit "$C" /run/unquic.pid /usr/bin/unquic | cmp -s - "$unit" ||
         fail "the packaged unit differs from the one the binary prints"
-    [ "$(systemctl is-enabled unquic 2> /dev/null)" != enabled ] || fail "the package enabled the service"
+    # The package enables and starts the service on its default configuration,
+    # which is comments only: the daemon runs and creates no TAP.
+    [ "$(systemctl is-enabled unquic 2> /dev/null)" = enabled ] || fail "the package did not enable the service"
+    wait_for 10 active || fail "the package did not start the service"
+    grep -q '^[^#]' "$C" && fail "the default configuration configures something"
+    [ -e "$C.d/README" ] || fail "the package ships no fragment directory"
+    unquic status /run/unquic.pid | grep -q '^unquic: session ' && fail "the default configuration has a session"
+    systemctl stop unquic || fail "stop of the freshly installed service"
 else
     unit=/etc/systemd/system/unquic.service
     unquic systemd-unit "$C" /run/unquic.pid > "$unit"
@@ -171,8 +178,14 @@ stored 0 || fail "store holds $(prop NFileDescriptorStore) after stop"
 queues uq-b 0 || fail "queues still attached after stop"
 unquic remove-tap uq-b || fail "remove-tap after stop"
 if [ "$PACKAGED" = 1 ]; then
+    # Removal stops a running service and keeps the edited configuration.
+    # The restarts above used up the unit's start-rate allowance.
+    systemctl reset-failed unquic
+    systemctl start unquic || fail "start before removal"
     dpkg -r unquic > /dev/null || fail "dpkg -r"
     [ ! -e /usr/bin/unquic ] || fail "the binary is left after removal"
+    [ "$(systemctl is-active unquic)" != active ] || fail "the service runs after removal"
+    [ -e "$C" ] || fail "removal took the edited configuration"
 fi
 echo "PASS ($(systemctl --version | head -n 1))"
 IN

@@ -60,7 +60,7 @@ pub struct Daemon {
     // DECISION(2026-11-27): turn_hold_us defaults to 300. Why: the hold cuts a daemon's CPU
     //   15-30% on single frames at 0.5-2 Gbit/s each way, and 300 takes 4-8% more off than 200
     //   on the real path and on the relay bed for 0.1 ms more delay and no more loss
-    //   (BENCH.md). Rejected: 400 and above (more saved, but frames lost at 1 Gbit/s: 2.8% at
+    //   (bench-log.md). Rejected: 400 and above (more saved, but frames lost at 1 Gbit/s: 2.8% at
     //   400 against 1.9% at 1% path loss); off (the CPU is the user's priority).
     // FAILED(2026-11-27): 200 as the default, chosen from one round -> four to twelve rounds a
     //   setting showed 300 saving 4-8% more with the same loss. Now: 300.

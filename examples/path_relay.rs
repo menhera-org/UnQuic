@@ -1,4 +1,4 @@
-//! Linux-only impaired path for benchmarks. See benches/udp_load.md.
+//! Linux-only impaired path for benchmarks. See docs/udp_load.md.
 //!
 //! Two endpoints each send to this relay instead of to each other. For each
 //! direction one thread reads the receive socket and decides every datagram's

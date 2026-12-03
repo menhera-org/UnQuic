@@ -1,0 +1,43 @@
+Soak across the real path, December 3 2026. Final build, four workers a daemon, sixteen flows,
+twelve 300 s points a pair alternating 0.5 and 1 Gbit/s offered each way; one daemon pair an hour.
+No stall gate: the known gateway stalls are inside these points.
+Columns: label round point, delivered L>R + R>L, offered, daemon CPU left right (% of a core),
+busiest thread, missing L>R R>L, socket overflow, queue drops, frames reordered.
+
+Hour 1: 44-segment trains
+soak     r1 p0  0.50 +  0.49 =  0.99 G | off  0.50  0.50 | CPU   39%   27% busiest  22  17 | miss  0.1%  0.9% | sockovf 0 0 | qdrop 67 340 | reord 168 432
+soak     r1 p1  0.99 +  0.99 =  1.98 G | off  1.00  1.00 | CPU   62%   50% busiest  35  27 | miss  0.4%  0.9% | sockovf 0 0 | qdrop 17 2629 | reord 1536 10429
+soak     r1 p10  0.50 +  0.49 =  0.99 G | off  0.50  0.50 | CPU   37%   29% busiest  20  11 | miss  0.1%  0.9% | sockovf 0 0 | qdrop 0 394 | reord 600 276
+soak     r1 p11  0.99 +  0.99 =  1.98 G | off  1.00  1.00 | CPU   67%   52% busiest  33  20 | miss  0.5%  1.0% | sockovf 0 0 | qdrop 0 3238 | reord 6729 1044
+soak     r1 p2  0.50 +  0.50 =  0.99 G | off  0.50  0.50 | CPU   40%   30% busiest  23  13 | miss  0.1%  0.7% | sockovf 0 0 | qdrop 0 257 | reord 272 260
+soak     r1 p3  0.99 +  0.99 =  1.98 G | off  1.00  1.00 | CPU   63%   51% busiest  33  24 | miss  0.6%  1.2% | sockovf 0 0 | qdrop 1 3535 | reord 2792 9225
+soak     r1 p4  0.50 +  0.50 =  0.99 G | off  0.50  0.50 | CPU   39%   30% busiest  21  12 | miss  0.1%  0.7% | sockovf 0 0 | qdrop 0 246 | reord 416 104
+soak     r1 p5  0.99 +  0.96 =  1.96 G | off  1.00  1.00 | CPU   67%   53% busiest  34  21 | miss  0.7%  3.4% | sockovf 0 0 | qdrop 0 12267 | reord 4632 3795
+soak     r1 p6  0.50 +  0.50 =  0.99 G | off  0.50  0.50 | CPU   40%   30% busiest  23  13 | miss  0.1%  0.7% | sockovf 0 0 | qdrop 0 237 | reord 780 192
+soak     r1 p7  0.99 +  0.99 =  1.98 G | off  1.00  1.00 | CPU   64%   51% busiest  32  20 | miss  0.5%  1.0% | sockovf 0 0 | qdrop 4 3579 | reord 6599 10160
+soak     r1 p8  0.50 +  0.49 =  0.99 G | off  0.50  0.50 | CPU   40%   30% busiest  22  12 | miss  0.1%  1.0% | sockovf 0 0 | qdrop 0 342 | reord 844 188
+soak     r1 p9  0.99 +  0.99 =  1.98 G | off  1.00  1.00 | CPU   65%   50% busiest  36  23 | miss  0.4%  1.1% | sockovf 0 0 | qdrop 3 3656 | reord 1464 10250
+
+Hour 2: single frames
+soak     r1 p0  0.49 +  0.49 =  0.99 G | off  0.50  0.50 | CPU   86%   59% busiest  29  21 | miss  1.1%  1.5% | sockovf 0 0 | qdrop 696 746 | reord 548 666
+soak     r1 p1  0.99 +  0.99 =  1.99 G | off  1.00  1.00 | CPU  120%  101% busiest  36  36 | miss  0.2%  0.4% | sockovf 0 0 | qdrop 33 412 | reord 541 758
+soak     r1 p10  0.49 +  0.49 =  0.99 G | off  0.50  0.50 | CPU   82%   60% busiest  25  23 | miss  0.8%  1.1% | sockovf 0 0 | qdrop 0 25 | reord 0 0
+soak     r1 p11  0.98 +  0.98 =  1.95 G | off  1.00  1.00 | CPU  125%   99% busiest  42  39 | miss  2.1%  1.9% | sockovf 0 0 | qdrop 201 6 | reord 318 32
+soak     r1 p2  0.50 +  0.49 =  0.99 G | off  0.50  0.50 | CPU   83%   60% busiest  26  24 | miss  0.6%  1.0% | sockovf 0 0 | qdrop 50 59 | reord 48 16
+soak     r1 p3  0.99 +  0.98 =  1.97 G | off  1.00  1.00 | CPU  118%  103% busiest  37  38 | miss  0.9%  1.5% | sockovf 0 0 | qdrop 6 102 | reord 41 253
+soak     r1 p4  0.49 +  0.49 =  0.99 G | off  0.50  0.50 | CPU   82%   62% busiest  26  24 | miss  0.8%  1.3% | sockovf 0 0 | qdrop 0 2 | reord 11 87
+soak     r1 p5  0.99 +  0.99 =  1.98 G | off  1.00  1.00 | CPU  119%  102% busiest  40  39 | miss  0.7%  1.3% | sockovf 0 0 | qdrop 0 135 | reord 347 124
+soak     r1 p6  0.49 +  0.49 =  0.99 G | off  0.50  0.50 | CPU   83%   61% busiest  26  24 | miss  0.8%  1.0% | sockovf 0 0 | qdrop 0 101 | reord 82 6
+soak     r1 p7  0.99 +  0.99 =  1.98 G | off  1.00  1.00 | CPU  122%  101% busiest  39  38 | miss  0.5%  0.8% | sockovf 0 0 | qdrop 87 94 | reord 447 316
+soak     r1 p8  0.50 +  0.50 =  0.99 G | off  0.50  0.50 | CPU   82%   61% busiest  26  25 | miss  0.4%  0.6% | sockovf 0 0 | qdrop 0 19 | reord 5 262
+soak     r1 p9  0.98 +  0.98 =  1.97 G | off  1.00  1.00 | CPU  122%  101% busiest  39  38 | miss  1.2%  1.7% | sockovf 0 0 | qdrop 18 103 | reord 322 496
+
+Resident memory of a daemon, kB, after points 0, 5 and 11 (left, right):
+soakt 0 246364 246380
+soakt 5 248036 247500
+soakt 11 248364 248128
+soaks 0 246516 246496
+soaks 5 246700 246660
+soaks 11 246908 246764
+
+Both daemons of both pairs: session Active in all 36 status reports, connection generation 1 throughout.

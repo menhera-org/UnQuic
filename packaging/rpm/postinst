@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+if command -v systemctl >/dev/null 2>&1; then
+    if [ "$1" -eq 1 ]; then
+        # A preset must not undo an administrator's mask.
+        state=$(systemctl --system is-enabled unquic.service 2>/dev/null || :)
+        case $state in
+            masked|masked-runtime) ;;
+            *) systemctl --system preset unquic.service ;;
+        esac
+    fi
+    if [ -d /run/systemd/system ]; then
+        systemctl --system daemon-reload
+        if [ "$1" -eq 1 ]; then
+            if systemctl --system --quiet is-enabled unquic.service; then
+                systemctl --system start unquic.service
+            fi
+        else
+            echo 'unquic: upgrade installed; move the running daemon to it with unquic restart /run/unquic.pid'
+        fi
+    else
+        echo 'unquic: systemd is not running; start the daemon through your service manager'
+    fi
+else
+    echo 'unquic: systemctl is absent; start the daemon through your service manager'
+fi

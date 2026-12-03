@@ -948,3 +948,54 @@ fn discovered_resolvers_are_asked_for_the_peers_address() {
         .unwrap();
     assert!(removed.success());
 }
+
+/// The installer is in a binary built with `setup-systemd` and nowhere else.
+#[test]
+fn setup_systemd_installs_under_a_prefix_or_is_rejected_without_the_feature() {
+    let help = Command::new(binary()).arg("--help").output().unwrap();
+    let dir = std::env::temp_dir().join(format!("unquic-cli-setup-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let output = Command::new(binary())
+        .args(["--setup-systemd", "--prefix"])
+        .arg(&dir)
+        .output()
+        .unwrap();
+    if String::from_utf8_lossy(&help.stdout).contains("--setup-systemd") {
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(
+            fs::read(dir.join("usr/local/sbin/unquic")).unwrap(),
+            fs::read(binary()).unwrap()
+        );
+        let unit =
+            fs::read_to_string(dir.join("usr/local/lib/systemd/system/unquic.service")).unwrap();
+        assert!(unit.contains(
+            "ExecStart=/usr/local/sbin/unquic start /etc/unquic/unquic.toml /run/unquic.pid\n"
+        ));
+        assert!(dir.join("etc/unquic").is_dir());
+        fs::remove_dir_all(&dir).unwrap();
+    } else {
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("usage:"));
+        assert!(!dir.exists());
+    }
+    // Without root and without a prefix nothing is installed, whichever build this is.
+    if unsafe { libc::geteuid() } != 0 {
+        let output = Command::new(binary())
+            .arg("--setup-systemd")
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+    }
+}
+
+#[test]
+fn notices_name_the_licences_and_carry_the_bbr_notice_whole() {
+    let output = Command::new(binary()).arg("--notices").output().unwrap();
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.contains("Apache License, Version 2.0"));
+    assert!(text.contains("Mozilla Public\nLicense, Version 2.0"));
+    let notice = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/LICENSE-BBR")).unwrap();
+    assert!(text.ends_with(&notice));
+    assert!(text.lines().count() < 40);
+}

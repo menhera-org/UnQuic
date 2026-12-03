@@ -19,7 +19,7 @@ const ETHTOOL_GFEATURES: u32 = 0x3a;
 const ETHTOOL_GCHANNELS: u32 = 0x3c;
 const ETH_SS_FEATURES: u32 = 4;
 const STRING_LEN: usize = 32;
-/// The offloads README.md's operational checks name, as the kernel spells them.
+/// The offloads implementation-notes.md's operational checks name, as the kernel spells them.
 const FEATURES: [&str; 7] = [
     "rx-checksum",
     "tx-checksum-ip-generic",
